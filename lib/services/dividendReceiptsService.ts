@@ -38,13 +38,13 @@ export async function getDividendReceipts(ownerId: string): Promise<DividendRece
 }
 
 /** The documents of a dividends query as receipts (also `instrumentFiguresService`, one instrument from the server). */
-export function dividendReceiptsFromDocs(docs: readonly { data(): DocumentData }[]): DividendReceipt[] {
+export function dividendReceiptsFromDocs(docs: readonly { id?: string; data(): DocumentData }[]): DividendReceipt[] {
   const receipts: DividendReceipt[] = [];
   for (const doc of docs) {
     const data = doc.data();
     const paymentDate = data.paymentDate?.toDate?.();
     if (!(paymentDate instanceof Date)) continue;
-    receipts.push(toDividendReceipt(data, paymentDate));
+    receipts.push({ ...toDividendReceipt(data, paymentDate), id: doc.id });
   }
   return receipts;
 }

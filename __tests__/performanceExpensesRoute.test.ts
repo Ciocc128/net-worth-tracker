@@ -57,6 +57,8 @@ describe('POST /api/performance/expenses', () => {
     const { answer: asked } = await ask({ ownerId: UID, mode: 'fingerprint' });
     const { answer } = await ask({ ownerId: UID, mode: 'flows' });
     expect(answer.fingerprint).toBe(asked.fingerprint);
+    // March and April keep their actual tenth day, even when both are daily cells.
+    expect(answer.rows!.map(row => row.date.slice(0, 10)).sort()).toEqual(['2025-03-10', '2025-04-10']);
     expect(answer.rows!.map((row) => [row.amount, row.aggregateCount]).sort()).toEqual([[100, 1], [200, 1]]);
     expect(JSON.stringify(answer)).not.toContain('nota privata');
     expect(fake.writes).toEqual([]);
@@ -89,4 +91,19 @@ describe('POST /api/performance/expenses', () => {
     expect((await ask({ ownerId: UID, mode: 'everything' })).status).toBe(400);
     expect((await ask({ ownerId: UID, mode: 'flows', userId: 'other' })).status).toBe(400);
   });
+});
+
+it('REN1 reads a named transfer once for identity without adding it to the daily cells', async () => {
+  const transfer = { userId: UID, type: 'transfer', amount: 400, linkedCashAssetId: 'cash', transferCashAssetId: 'fund',
+    date: at('2025-03-10T12:00Z'), createdAt: at('2025-03-10T12:00Z'), updatedAt: at('2025-03-10T12:00Z') };
+  fake.set('expenses/transfer', transfer);
+  fake.set('expenses/other', { ...transfer, userId: 'another-owner' });
+  await rebuildAllExpenseTotals(UID);
+  fake.clearLog();
+  const { status, answer } = await ask({ ownerId: UID, mode: 'flows', transferIds: ['transfer', 'transfer', 'other'] });
+  expect(status).toBe(200);
+  expect(answer).toMatchObject({ transfers: [{ id: 'transfer', linkedCashAssetId: 'cash', transferCashAssetId: 'fund' }] });
+  // A single 400 transfer remains one daily cell. Named reads supply no extra debit.
+  expect(answer.rows!.filter(row => row.type === 'transfer').map(row => row.amount)).toEqual([400]);
+  expect(fake.reads.filter(path => path === 'expenses/transfer')).toHaveLength(1);
 });

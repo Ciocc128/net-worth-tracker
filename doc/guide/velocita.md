@@ -69,6 +69,12 @@ stati verificati nell'analizzatore: il dubbio sul tree-shaking di `radix-ui` res
 
 ### Registro dei tetti alzati
 
+**2026-12-31, REN1 PR 1, Mac**. On the integration base `84f2ab2e` and the local implementation,
+`/dashboard/performance` grew from 698.2 to 703.1 KB gzip for interval reconciliation, daily reads
+and estimate and FX notices. Ceiling 699 → 704 KB, owner confirmation outstanding.
+The three existing overruns are unchanged on both builds. Dashboard 653.5, Allocazione 734.2,
+Cashflow 871.0 KB gzip. Their ceilings stay unchanged.
+
 **2026-12-28, giro Mac di PB4 (#419, `1dca17f` contro main 21f608ff, stessa sessione)**: `/dashboard/hall-of-fame` passa da
 653,0 a 653,1 KB gz (30 byte gz in un chunk iniziale), tetto 653 → 654; confermato dal proprietario. `/dashboard/cashflow`
 passa da 870,5 a 871,2 e resta rossa di proposito con il tetto a 804; `/dashboard` e allocation sono rosse anche su main.

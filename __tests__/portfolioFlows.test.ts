@@ -45,7 +45,10 @@ describe('computeMonthlyPortfolioFlow — the quantities', () => {
   });
 
   it('values a position closed in the month at its last known price, and nets buys against sells', () => {
-    expect(amountOf(before, makeSnapshot(2026, 2, []))).toBe(-1000);
+    const other = { assetId: 'other', quantity: 1, price: 100 };
+    expect(amountOf(makeSnapshot(2026, 1, [other, { assetId: 'etf', quantity: 100, price: 10 }]), makeSnapshot(2026, 2, [other]))).toBe(-1000);
+    // An empty breakdown cannot prove an exit. The whole pair uses savings.
+    expect(buildPortfolioBoundaryFlows([before, makeSnapshot(2026, 2, [])], [])).toEqual([]);
     const two = makeSnapshot(2026, 1, [{ assetId: 'a', quantity: 100, price: 10 }, { assetId: 'b', quantity: 50, price: 20 }]);
     expect(amountOf(two, makeSnapshot(2026, 2, [{ assetId: 'a', quantity: 130, price: 10 }, { assetId: 'b', quantity: 40, price: 20 }]))).toBe(100);
   });
@@ -176,5 +179,61 @@ describe('buildPortfolioBoundaryFlows', () => {
     const december = makeSnapshot(2025, 12, [{ assetId: 'etf', quantity: 100, price: 10 }]);
     const january = makeSnapshot(2026, 1, [{ assetId: 'etf', quantity: 120, price: 10 }]);
     expect(buildPortfolioBoundaryFlows([january, december], [])).toEqual([{ month: '2026-01', amount: 200, source: 'quantities' }]);
+  });
+});
+
+describe('REN1 — observed intervals', () => {
+  const anchor = { assetId: 'other', quantity: 1, price: 1000 };
+  const position = (quantity: number, price = 100) => ({ assetId: 'x', quantity, price });
+  const point = (month: number, ...rows: Position[]) => makeSnapshot(2026, month, [anchor, ...rows]);
+  const buy = (month: number, units: number, price = 100) => trade('x', 'buy', new Date(2026, month - 1, 10), units, price);
+  const sell = (units: number) => trade('x', 'sell', new Date(2026, 3, 20), units, 110);
+  const reset = trade('x', 'adjustment', new Date(2026, 3, 15), 10, 0);
+  const interval = (trades: AssetTransaction[], ...end: Position[]) =>
+    buildPortfolioBoundaryFlows([point(1), point(4, ...end)], [], trades).map(f => f.amount);
+
+  it('REN1.1 and REN1.2 cover the gap and keep trades in their own months', () => {
+    // Δunits 2 × 100 = 200 once. A round trip adds 500 − 550 = −50 even with no endpoint.
+    expect(interval([], position(2))).toEqual([0, 0, 200]);
+    expect(interval([sell(5), buy(2, 5)])).toEqual([500, 0, -550]);
+  });
+
+  it('K1–2 and K8 separate entry, an unseen disposal and a complete adjusted cycle', () => {
+    // 10 old × 100 + 10 new × 100. Selling only 4 of 10 unseen units cannot close a cycle.
+    expect(interval([buy(1, 10), buy(3, 10)], position(20))).toEqual([0, 1000, 1000]);
+    expect(interval([buy(1, 10), sell(4)])).toEqual([0, 0, 0]);
+    // 5 → reset to 10 → 0. Only 500 − 10 × 55 crosses the boundary.
+    expect(interval([buy(2, 5), reset, { ...sell(10), priceEur: 55 }])).toEqual([500, 0, -550]);
+    // A sale before the purchase cannot open a long cycle.
+    expect(interval([{ ...sell(5), date: new Date(2026, 1, 15) }, buy(4, 5)])).toEqual([0, 0, 0]);
+  });
+
+  it('B14 counts uncovered units up to the migration baseline only', () => {
+    // 5 → 7 before coverage adds 200, then +100 for the buy.
+    expect(amountOf(point(1, position(5)), point(4, position(8)), [],
+      indexLedger([{ ...buy(2, 7), isBaseline: true }, buy(3, 1)]))).toBe(300);
+  });
+
+  it('K11 and K12 never fill lagging or split quantities with a second purchase', () => {
+    // 600 + 400 dated March. April catches up at zero cost. A split doubles units without moving money.
+    const trades = [buy(3, 6), { ...buy(3, 4), createdAt: new Date(2026, 3, 2) }];
+    expect(buildPortfolioBoundaryFlows([point(2), point(3, position(6)), point(4, position(10))], [], trades)
+      .map(f => f.amount)).toEqual([1000, 0]);
+    for (const extra of [[], [{ ...reset, quantity: 20 }]]) {
+      expect(interval([buy(4, 10), ...extra], position(20, 50))).toEqual([0, 0, 1000]);
+    }
+  });
+
+  it('REN2.1–3 and B16 use frozen EUR totals across duplicate rows, exits and GBp', () => {
+    const usd = point(2, position(4, 50), position(6, 50));
+    usd.byAsset[1].totalValue = 160;
+    usd.byAsset[2].totalValue = 240;
+    // (160 + 240)/10 = 40 EUR. Two more units cost 80. A full exit removes 400.
+    expect(amountOf(point(1, position(8)), usd)).toBe(80);
+    expect(amountOf(usd, point(3))).toBe(-400);
+    const gbp = point(2, position(10, 2500));
+    gbp.byAsset[1].totalValue = 300;
+    // 2500p / 100 × 1.20 × 10 = 300, already converted.
+    expect(amountOf(point(1), gbp)).toBe(300);
   });
 });

@@ -340,6 +340,10 @@ describe('the fingerprint of the expenses (REN12a)', () => {
     await expect(client.fetchQuery(performanceRangeQueryOptions(OWNER, SETUP, READING, RANGE))).rejects.toBeInstanceOf(ExpensesMovedError);
     const moved = await client.fetchQuery({ ...performanceRangeQueryOptions(OWNER, SETUP, { fingerprint: 'fp2', capture: CAPTURE, readAt: 0 }, RANGE), staleTime: Infinity });
     expect(moved).toMatchObject({ timeWeightedReturn: 0, yocGross: 3.2 });
+    // The answer is re-keyed under its actual fingerprint. Reopening that range reuses it.
+    expect(readPerformanceFlowsMock).toHaveBeenCalledTimes(1);
+    await client.fetchQuery({ ...performanceRangeQueryOptions(OWNER, SETUP, { fingerprint: 'fp2', capture: CAPTURE, readAt: 0 }, RANGE), staleTime: Infinity });
+    expect(readPerformanceFlowsMock).toHaveBeenCalledTimes(1);
 
     const { custom } = buildPerformanceQueries({ ownerId: OWNER, inputs: INPUTS, setup: SETUP, periods: [], paused: false, range: RANGE });
     const previousQuery = { queryKey: performanceRangeQueryOptions(OWNER, SETUP, { fingerprint: 'fp0', capture: CAPTURE, readAt: 0 }, RANGE).queryKey };

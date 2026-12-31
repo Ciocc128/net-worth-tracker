@@ -1,3 +1,5 @@
+import { prepareProjection } from '@/lib/utils/reconcilePortfolioFlows';
+export { getCashFlowsFromExpenses } from '@/lib/utils/reconcilePortfolioFlows';
 import { doc, getDoc, setDoc, Timestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import type { Asset, AssetAllocationSettings, MonthlySnapshot } from '@/types/assets';
@@ -35,8 +37,6 @@ import {
   buildCashFlowMap,
   buildFlowIndex,
   externalFlowOf,
-  mergePensionFlows,
-  mergePortfolioFlows,
   monthKey,
   monthKeyOf,
   monthlyEquivalentReturn,
@@ -44,9 +44,7 @@ import {
   subPeriodReturn,
 } from '@/lib/utils/cashFlowMap';
 import {
-  buildReturnFlowAdjustments,
   EMPTY_RETURN_FLOW_CONTEXT,
-  mergeReturnAdjustments,
   returnFlowTokens,
   type ReturnFlowContext,
 } from '@/lib/utils/returnFlows';
@@ -54,7 +52,7 @@ import { getDividendReceipts } from './dividendReceiptsService';
 import type { DividendReceipt } from '@/lib/utils/performanceAttribution';
 import { removeUndefinedDeep } from '@/lib/utils/firestoreData';
 import { getItalyMonthYear } from '@/lib/utils/dateHelpers';
-import { italyMonthStart, italyMonthEnd, monthIndex, monthFromIndex, parseItalyMonthLabel } from '@/lib/utils/expenseTotals';
+import { italyMonthOf, italyMonthStart, italyMonthEnd, monthIndex, monthFromIndex, parseItalyMonthLabel } from '@/lib/utils/expenseTotals';
 import { measuredCaptureDay, measuredEnd, measuredExpenses, measuredInputs, unreachableCapture, withheldMonth, type RunningMonthCapture, type WithheldReason } from '@/lib/utils/runningMonth';
 import { buildTwrIndex, computeDrawdownSeries, findMaxDrawdown } from '@/lib/utils/drawdownSeries';
 import { resolvePerformanceBase, type PerformanceBaseResolution } from '@/lib/utils/performanceBase';
@@ -90,6 +88,7 @@ const PERFORMANCE_CACHE_COLLECTION = 'performance-cache';
  * v11 = Italian measurement boundaries, explicit month labels and reference-month cache keys (REN11);
  * v12 = same formulas, but every payload before it may have been computed from expenses since
  * corrected: the key now carries their fingerprint, and the older ones are dropped whole (REN12a);
+ * v14 = observed intervals, replayed units and frozen euro valuations (REN1).
  * v13 = the running month comes from its snapshot and the copy of its movements, or is left out (REN15b).
  *
  * FORK NOTE (2026-09-12): upstream reached its own `'v7'` independently, for a different math —
@@ -99,7 +98,7 @@ const PERFORMANCE_CACHE_COLLECTION = 'performance-cache';
  * The `-fork` suffix makes this fork's key permanently distinct from upstream's, regardless of
  * shape, so a merge can never read a stale cache entry as fresh; an upstream bump is carried as `v{n}-fork`.
  */
-const CACHE_MATH_VERSION = 'v13-fork';
+const CACHE_MATH_VERSION = 'v14-fork';
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -705,79 +704,6 @@ export function selectSnapshotsForMetrics(
   return metrics.endMonth ? selectSnapshotWindow(allSnapshots, metrics.nominalPeriodStart ?? null, metrics.endMonth) : [];
 }
 
-/**
- * Build cash flows from a pre-fetched expense array (in-memory filtering)
- * This eliminates N Firestore queries in rolling period calculations
- * Separates dividend income from other income for accurate performance calculations
- *
- * @param expenses - Pre-fetched expense array
- * @param startDate - Start date for filtering
- * @param endDate - End date for filtering
- * @param dividendCategoryId - Category ID for dividend income (from user settings)
- * @returns Array of monthly cash flow data
- */
-export function getCashFlowsFromExpenses(
-  expenses: Expense[],
-  startDate: Date,
-  endDate: Date,
-  dividendCategoryId?: string
-): CashFlowData[] {
-  // Filter expenses by date range in-memory
-  const filtered = expenses.filter(expense => {
-    const date = expense.date;
-    return date >= startDate && date <= endDate;
-  });
-
-  // Group expenses by month
-  const monthlyMap = new Map<string, { income: number; expenses: number; dividendIncome: number }>();
-
-  filtered.forEach(expense => {
-    // Transfers are net-zero for portfolio metrics — skip before touching the map
-    // so a transfer-only month never creates a spurious empty cashflow entry.
-    if (expense.type === 'transfer') return;
-
-    // The ITALIAN month (D-TM6, doc/totali-mensili § 6.4): the month every other page buckets by,
-    // and the one an aggregated row of the monthly totals stands in. On a server in UTC the local
-    // month put a row saved at Italian midnight on the 1st into the month before.
-    const key = monthKeyOf(expense.date);
-
-    if (!monthlyMap.has(key)) {
-      monthlyMap.set(key, { income: 0, expenses: 0, dividendIncome: 0 });
-    }
-
-    const entry = monthlyMap.get(key)!;
-
-    // Separate dividend income from other income
-    if (expense.type === 'income') {
-      if (dividendCategoryId && expense.categoryId === dividendCategoryId) {
-        // Dividend income (portfolio return)
-        entry.dividendIncome += expense.amount;
-      } else {
-        // External income (salary, bonus, gifts)
-        entry.income += expense.amount;
-      }
-    } else {
-      entry.expenses += Math.abs(expense.amount);
-    }
-  });
-
-  // Convert to CashFlowData array
-  const cashFlows: CashFlowData[] = [];
-  monthlyMap.forEach((value, key) => {
-    const [year, month] = key.split('-').map(Number);
-    cashFlows.push({
-      month: key,
-      date: italyMonthStart({ year, month }),
-      income: value.income,
-      expenses: value.expenses,
-      dividendIncome: value.dividendIncome,
-      netCashFlow: value.income - value.expenses, // Excludes dividends (they are portfolio returns, not contributions)
-    });
-  });
-
-  return cashFlows.sort((a, b) => a.month.localeCompare(b.month));
-}
-
 /** The measured span of a period: where it opens, where it closes, and how many months it links. */
 interface MeasuredWindow {
   startMonth: PeriodMonth;
@@ -878,7 +804,8 @@ export async function calculatePerformanceForPeriod(
   portfolioFlows: PortfolioBoundaryFlow[] = [],
   returnFlows: ReturnFlowContext = EMPTY_RETURN_FLOW_CONTEXT,
   now: Date = new Date(),
-  captureDay: string | null = null
+  captureDay: string | null = null,
+  prepared?: ReturnType<typeof prepareProjection>
 ): Promise<PerformanceMetrics> {
   // One clock for the whole computation: period selection, the nominal start recorded in the
   // payload and the dividend cap must not disagree because they each called new Date().
@@ -982,19 +909,16 @@ export async function calculatePerformanceForPeriod(
     return baseMetrics;
   }
 
-  // The cash flows of the period, then the pension funds' boundary flows on their own channel, so the
-  // series every formula reads is complete. Whole months: the running one holds only what its copy counted.
-  const expenseCashFlows = getCashFlowsFromExpenses(expenses, startDate, flowEndDate, dividendCategoryId);
-  // The measured boundary flows first (they replace the savings month by month), then each
-  // branch's correction (gross of tax, net of fees, a distribution inside the base is return), then
-  // the pension channel on top — `externalFlowOf` reads them in that order.
-  const adjustments = buildReturnFlowAdjustments(expenses, returnFlows, dividendCategoryId, startDate, flowEndDate);
-  const cashFlows = mergePensionFlows(
-    mergeReturnAdjustments(mergePortfolioFlows(expenseCashFlows, portfolioFlows, startDate, flowEndDate), adjustments),
-    pensionFlows,
-    startDate,
-    flowEndDate
-  );
+  const project = prepared ?? prepareProjection(expenses, returnFlows, dividendCategoryId, pensionFlows, portfolioFlows, startDate, flowEndDate);
+  const { cashFlows, estimatedMonths, unverifiedFx, missingMoney, incompletePayerHistory, unknownAsset, unlinkedTrade, unknownCurrency } = project(startDate, flowEndDate);
+  if (missingMoney) {
+    return { ...baseMetrics, missingMoney,
+      netCashFlow: cashFlows.reduce((sum, row) => sum + row.netCashFlow, 0),
+      totalIncome: cashFlows.reduce((sum, row) => sum + row.income, 0),
+      totalExpenses: cashFlows.reduce((sum, row) => sum + row.expenses, 0),
+      startNetWorth: startSnapshot.totalNetWorth, endNetWorth: endSnapshot.totalNetWorth,
+      errorMessage: 'Dati insufficienti per calcolare i flussi in euro.' };
+  }
 
   // Calculate net cash flow totals
   let totalContributions = 0;
@@ -1136,7 +1060,7 @@ export async function calculatePerformanceForPeriod(
     pensionInternalFlow,
     portfolioFlow,
     flowSource,
-    measuredFlowMonths,
+    measuredFlowMonths, estimatedMonths, unverifiedFx, incompletePayerHistory, unknownAsset, unlinkedTrade, unknownCurrency,
     numberOfMonths,
     ...yocMetrics,  // Spread YOC fields (will be populated by client via API)
     ...currentYieldMetrics,  // Spread Current Yield fields (will be populated by client via API)
@@ -1248,7 +1172,10 @@ async function writePerformanceCache(userId: string, cacheKey: string, data: Per
     // such an account the cache was never written and every visit recomputed from scratch, with the
     // warning below as the only trace (found by the E2E fixture on 2026-09-06). The optional fields
     // deserialize as absent; `removeUndefinedDeep` keeps every `Timestamp`.
-    await setDoc(doc(db, PERFORMANCE_CACHE_COLLECTION, userId), removeUndefinedDeep(document));
+    const payload = removeUndefinedDeep(document);
+    // Keep headroom for Firestore field names and metadata below the document limit.
+    if (new TextEncoder().encode(JSON.stringify(payload)).length > 900_000) return;
+    await setDoc(doc(db, PERFORMANCE_CACHE_COLLECTION, userId), payload);
   } catch (error) {
     // Cache write failure is non-fatal — page still works with freshly computed data
     console.warn('Failed to write performance cache, keeping live result only', {
@@ -1275,8 +1202,9 @@ async function writePerformanceCache(userId: string, cacheKey: string, data: Per
  */
 function hashSnapshotSeries(snapshots: MonthlySnapshot[]): string {
   const sorted = [...snapshots].sort((a, b) => (a.year !== b.year ? a.year - b.year : a.month - b.month));
-  // Rounded to the euro: cents drift with FX re-conversions and would churn the key for nothing.
-  return hashTokens(sorted.map((snapshot) => `${snapshot.year}-${snapshot.month}:${Math.round(snapshot.totalNetWorth)};`));
+  // The aggregate keeps REN11's tolerance. A changed breakdown can alter coverage or FX independently.
+  return hashTokens(sorted.map(snapshot => JSON.stringify([snapshot.year, snapshot.month,
+    Math.round(snapshot.totalNetWorth), snapshot.byAsset?.map(row => [row.assetId, row.quantity, row.price, row.totalValue])])));
 }
 
 /**
@@ -1328,8 +1256,8 @@ export function buildCacheKey(inputs: {
   // contribution recorded today, or a trade recorded in the ledger, rewrites the flows while the
   // snapshots stay byte-identical, so the flows must be here). The measured flows are hashed as a
   // series: they are the exact input the numbers depend on, whatever trade produced them.
-  const flowsSignature = base.pensionFlows.map((flow) => `${flow.month}${flow.kind[0]}${Math.round(flow.amount)}`).join(',') || 'none';
-  const measuredSignature = hashTokens(base.portfolioFlows.map((flow) => `${flow.month}:${Math.round(flow.amount)}${flow.source[0]}`));
+  const flowsSignature = base.pensionFlows.map((flow) => `${flow.month}${flow.kind[0]}${flow.amount}`).join(',') || 'none';
+  const measuredSignature = hashTokens(base.portfolioFlows.map((flow) => `${flow.month}:${flow.amount}${flow.source[0]}`));
   const baseSignature = `p${base.options.includePensionFunds ? 1 : 0}e${base.options.includeExcludedAssets ? 1 : 0}c${base.options.excludeCash ? 1 : 0}-pe${base.pensionEntryMonth ?? 'none'}-pf${flowsSignature}-mf${base.portfolioFlows.length}${measuredSignature}`;
   const settingsSignature = `r${riskFreeRate}d${dividendCategoryId ?? 'none'}-rf${hashTokens(returnFlowTokens(inputs.returnFlows ?? EMPTY_RETURN_FLOW_CONTEXT))}-k${inputs.captureKey}`;
   const expensesSignature = inputs.expenseFingerprint === null ? UNVERIFIED_EXPENSES_MARK : `x${inputs.expenseFingerprint}`;
@@ -1440,7 +1368,7 @@ export function resolvePerformanceSetup(inputs: PerformanceInputs, capture: Runn
   const riskFreeRate = resolveRiskFreeRate(settings?.riskFreeRate, inputs.anchors).value;
   const dividendCategoryId = settings?.dividendIncomeCategoryId;
 
-  const returnFlows: ReturnFlowContext = { dividends, trades, excludedAssetIds: base.excludedAssetIds };
+  const returnFlows: ReturnFlowContext = { dividends, trades, contributions, contributionContext: base.contributionContext, boundary: base.boundary, excludedAssetIds: base.excludedAssetIds };
 
   const cacheKeyFor = (expenseFingerprint: string | null) =>
     buildCacheKey({ snapshots: base.snapshots, base, riskFreeRate, dividendCategoryId, returnFlows, captureKey: capture.captureKey, now, expenseFingerprint });
@@ -1528,20 +1456,22 @@ export async function getAllPerformanceData(
   // ==== STEP 3: Read every movement once, with the running month of the same instant ====
   // Without snapshots no row is read: the empty payload belongs to the reading asked.
   const from = performanceExpensesFrom(askedSetup.base.snapshots);
-  const flows = from ? await readPerformanceFlows(userId, { from, dividendCategoryId: askedSetup.dividendCategoryId }) : { ...asked, rows: [] };
+  const flows = from ? await readPerformanceFlows(userId, { from, transferIds: askedSetup.base.transferIds, dividendCategoryId: askedSetup.dividendCategoryId }) : { ...asked, rows: [] };
   // A snapshot taken meanwhile brings another running month: the base, the flows and the key follow it (§ 4.2 rule 3).
   const setup = askedSetup.withCapture(flows.capture);
-  const { base, riskFreeRate, dividendCategoryId, returnFlows, captureDay } = setup;
+  const { base, riskFreeRate, dividendCategoryId, captureDay } = setup;
+  const returnFlows = { ...setup.returnFlows, transfers: flows.transfers };
   const { snapshots, pensionFlows, portfolioFlows } = base;
   const allExpenses = measuredExpenses(flows.rows, flows.capture, now);
 
   // ==== STEP 4: Calculate metrics for all time periods ====
+  const prepared = from ? prepareProjection(allExpenses, returnFlows, dividendCategoryId, pensionFlows, portfolioFlows, from, italyMonthEnd(italyMonthOf(now))) : undefined;
   const periodOf = (period: TimePeriod) =>
-    calculatePerformanceForPeriod(userId, snapshots, period, riskFreeRate, undefined, undefined, allExpenses, dividendCategoryId, pensionFlows, portfolioFlows, returnFlows, now, captureDay);
+    calculatePerformanceForPeriod(userId, snapshots, period, riskFreeRate, undefined, undefined, allExpenses, dividendCategoryId, pensionFlows, portfolioFlows, returnFlows, now, captureDay, prepared);
   const [ytd, oneYear, threeYear, fiveYear, allTime] = await Promise.all([periodOf('YTD'), periodOf('1Y'), periodOf('3Y'), periodOf('5Y'), periodOf('ALL')]);
 
   // ==== STEP 5: Calculate the rolling 12-month windows (reuse allExpenses — no extra Firestore queries) ====
-  const rolling12M = await calculateRollingPeriods(userId, snapshots, 12, riskFreeRate, dividendCategoryId, allExpenses, pensionFlows, portfolioFlows, returnFlows, now, captureDay);
+  const rolling12M = await calculateRollingPeriods(userId, snapshots, 12, riskFreeRate, dividendCategoryId, allExpenses, pensionFlows, portfolioFlows, returnFlows, now, captureDay, prepared);
 
   const result: PerformanceData = {
     ytd,
@@ -1603,7 +1533,8 @@ export async function calculateRollingPeriods(
   portfolioFlows: PortfolioBoundaryFlow[] = [],
   returnFlows: ReturnFlowContext = EMPTY_RETURN_FLOW_CONTEXT,
   now: Date = new Date(),
-  captureDay: string | null = null
+  captureDay: string | null = null,
+  prepared?: ReturnType<typeof prepareProjection>
 ): Promise<RollingPeriodPerformance[]> {
   const sortedSnapshots = [...allSnapshots]
     .sort((a, b) => {
@@ -1615,6 +1546,8 @@ export async function calculateRollingPeriods(
     return [];
   }
 
+  const project = prepared ?? prepareProjection(allExpenses, returnFlows, dividendCategoryId, pensionFlows, portfolioFlows,
+    italyMonthStart(monthFromIndex(monthIndex(sortedSnapshots[0]) + 1)), italyMonthEnd(sortedSnapshots[sortedSnapshots.length - 1]));
   const rollingPeriods: RollingPeriodPerformance[] = [];
 
   for (let i = windowMonths; i < sortedSnapshots.length; i++) {
@@ -1636,16 +1569,8 @@ export async function calculateRollingPeriods(
 
     // Get snapshots and cash flows for this window
     const windowSnapshots = sortedSnapshots.slice(i - windowMonths, i + 1);
-    // OPTIMIZATION: Use in-memory filtering instead of Firestore query
-    const cashFlows = mergePensionFlows(
-      mergeReturnAdjustments(
-        mergePortfolioFlows(getCashFlowsFromExpenses(allExpenses, periodStartDate, flowEndDate, dividendCategoryId), portfolioFlows, periodStartDate, flowEndDate),
-        buildReturnFlowAdjustments(allExpenses, returnFlows, dividendCategoryId, periodStartDate, flowEndDate)
-      ),
-      pensionFlows,
-      periodStartDate,
-      flowEndDate
-    );
+    const { cashFlows, missingMoney } = project(periodStartDate, flowEndDate);
+    if (missingMoney) continue;
 
     // Calculate CAGR on every external flow, the pension channel included
     const netCashFlow = cashFlows.reduce((sum, cf) => sum + externalFlowOf(cf), 0);

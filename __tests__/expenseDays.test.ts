@@ -110,6 +110,12 @@ describe('choosing the source', () => {
     await expect(loadExpenseFlows('owner', sourceOf(marchRows(), []), { now: TODAY, dated: true })).rejects.toThrow('server only');
   });
 
+  it('REN1 retains the original side and precision evidence on the wire', () => {
+    const evidence = { settlementSkipped: ['a'], expectedFrom: '2025-03', transferFeeExpenseId: 'fee', feeOfTransferId: 'parent', debtAssetId: 'loan' };
+    const wire = toPerformanceExpenseWire({ ...marchRows()[0], ...evidence });
+    expect(fromPerformanceExpenseWire(JSON.parse(JSON.stringify(wire)))).toMatchObject(evidence);
+  });
+
   it('a pending row says so on the wire', () => {
     const wire = toPerformanceExpenseWire({ ...marchRows()[0], balancePending: true });
     expect(fromPerformanceExpenseWire(JSON.parse(JSON.stringify(wire))).balancePending).toBe(true);
@@ -159,7 +165,18 @@ describe('T18 — five years of history with invented accounts', () => {
   }, 60_000);
 
   it('reads the real rows of the dividend category once', async () => {
-    const dated = await loadExpenseFlows('owner', source, { now, dated: true, realRowsCategoryId: 'dividendi' });
+    const counted = { ...source, readDatedRows: vi.fn(source.readDatedRows),
+      readCategoryRows: vi.fn(source.readCategoryRows!), readRows: vi.fn(source.readRows) };
+    const dated = await loadExpenseFlows('owner', counted, { now, dated: true, realRowsCategoryId: 'dividendi' });
+    // 5 complete years and January–February. Even with monthly trades the only live range is March.
+    expect(counted.readDatedRows).toHaveBeenCalledTimes(1);
+    const months = counted.readDatedRows.mock.calls[0][1];
+    expect(months).toHaveLength(62);
+    expect(new Set(months.map(m => m.year)).size).toBe(6);
+    expect(counted.readCategoryRows).toHaveBeenCalledTimes(1);
+    expect(counted.readRows).toHaveBeenCalledTimes(1);
+    expect(await counted.readRows.mock.results[0].value).toHaveLength(rows.filter(row =>
+      row.date >= italy('2026-03-01T00:00:00') && row.date < italy('2026-04-01T00:00:00')).length);
     const dividends = dated.filter((r) => r.categoryId === 'dividendi');
     expect(new Set(dividends.map((r) => r.id)).size).toBe(dividends.length);
     expect(total(dated).count).toBe(rows.length);

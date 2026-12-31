@@ -63,10 +63,10 @@ describe('REN11 Italian measurement calendar', () => {
     const first = indexLedger([buy]);
     // 2 × 100 = 200 deposited in August, not July.
     expect(first.coveredFrom.get('etf')).toBe('2025-08');
-    expect(first.flows).toEqual(new Map([['etf|2025-08', 200]]));
+    expect(first.events).toMatchObject([{ month: '2025-08', day: '2025-08-01', before: 0, after: 2 }]);
     const existing = indexLedger([{ ...buy, isBaseline: true, date: new Date('2025-06-15T12:00:00Z') }, buy]);
     expect(existing.coveredFrom.get('etf')).toBe('2025-06');
-    expect(existing.flows).toEqual(new Map([['etf|2025-08', 200]]));
+    expect(existing.events[1]).toMatchObject({ month: '2025-08', day: '2025-08-01', before: 2, after: 4 });
     const holding = (month: number, quantity: number) => ({
       ...snapshot(2025, month, quantity * 100),
       byAsset: [{ assetId: 'etf', name: 'ETF', ticker: 'ETF', quantity, price: 100, totalValue: quantity * 100 }],

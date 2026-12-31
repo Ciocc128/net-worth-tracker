@@ -541,6 +541,7 @@ function formatPeriodReturnForPrompt(emailData: MonthlyEmailData): string[] {
   return [
     '--- RENDIMENTO DEL PERIODO (TWR, come la pagina Rendimenti) ---',
     `${signedPct(periodReturn.value)} ${periodReturn.label}. ${periodReturn.baseLabel}`,
+    ...(periodReturn.estimate ? [periodReturn.estimate] : []),
     'Il TWR neutralizza versamenti e prelievi: misura quanto ha reso il capitale, non quanto è cresciuto il patrimonio.',
     '',
   ];
@@ -1553,7 +1554,7 @@ async function readReturnReceipts(
   return [...byId.values()].flatMap(doc => {
     const data = doc.data();
     const paymentDate = reportDate(data.paymentDate);
-    return paymentDate ? [{ ...data, paymentDate } as DividendReceipt] : [];
+    return paymentDate ? [{ ...data, id: doc.id, paymentDate } as DividendReceipt] : [];
   });
 }
 
@@ -1608,9 +1609,10 @@ async function buildEmailPortfolio(input: {
   }
   const snapshots = snapshotsRead.value;
   const contributions = contributionsRead.value;
-  const expenses = input.expenseDocs.map((doc) => {
+  const expenses = input.expenseDocs.flatMap((doc) => {
     const data = doc.data();
-    return { ...data, id: doc.id, date: reportDate(data.date) ?? new Date() } as Expense;
+    const date = reportDate(data.date);
+    return date ? [{ ...data, id: doc.id, date } as Expense] : [];
   });
 
   // Storico's Driver over the window: the email's own two snapshots and every real one between.
@@ -1660,6 +1662,7 @@ async function buildEmailPortfolio(input: {
   let periodReturn: EmailPeriodReturn | null = null;
   try {
     // Closed periods only: the running month's snapshot has movements this window does not read (ren15b.md § 5).
+    if (expenses.length !== input.expenseDocs.length) throw new Error('Missing performance expense date');
     const closed = snapshots.filter((s) => monthIndex(s) <= monthIndex({ year, month }));
     const base = resolvePerformanceBase({ snapshots: closed, assets, contributions, settings, trades: transactions });
     // Typed rate, else the ECB estimate the cron stores — the page's own resolution (`resolveRiskFreeRate`).
@@ -1677,8 +1680,8 @@ async function buildEmailPortfolio(input: {
       base.portfolioFlows,
       {
         dividends: await readReturnReceipts(userId, input.dividendDocs, expenses, settings?.dividendIncomeCategoryId),
-        trades: transactions,
-        excludedAssetIds: base.excludedAssetIds,
+        trades: transactions, contributions, contributionContext: base.contributionContext,
+        boundary: base.boundary, excludedAssetIds: base.excludedAssetIds,
       },
     );
     periodReturn = resolveEmailPeriodReturn(metrics, describeMeasurementBase(base));
@@ -2117,6 +2120,7 @@ export function generateEmailHtml(data: MonthlyEmailData, comparisonData?: Perio
           { text: `${drivers ? ' ' : ''}Rendimento del portafoglio ${data.periodReturn.label}: ` },
           { text: signedPct(data.periodReturn.value), mono: true, sign: data.periodReturn.value >= 0 ? ('positive' as const) : ('negative' as const) },
           { text: ` (TWR). ${data.periodReturn.baseLabel}` },
+          ...(data.periodReturn.estimate ? [{ text: ` ${data.periodReturn.estimate}` }] : []),
         ]
       : []),
   ];

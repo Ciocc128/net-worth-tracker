@@ -18,6 +18,7 @@
  * SDK-free apart from `calculateAssetValue` (the ONE valuation, reached through the comparison).
  */
 
+import { estimateNotice } from '@/lib/utils/performanceNotices';
 import type { Asset, AssetAllocationTarget, AssetComposition, MonthlySnapshot } from '@/types/assets';
 import type { AssetTransaction } from '@/types/assetTransactions';
 import { createGrowthDriverMeter, sumGrowthDrivers, type AssetMove, type GrowthDriverContext, type GrowthDrivers } from '@/lib/utils/growthDrivers';
@@ -337,15 +338,17 @@ export interface EmailPeriodReturn {
   label: string;
   /** `describeMeasurementBase`: which capital the figure is measured on. */
   baseLabel: string;
+  estimate?: string;
 }
 
 /** The TWR as Rendimenti's hero states it; null when the period cannot be measured. */
 export function resolveEmailPeriodReturn(
-  metrics: { timeWeightedReturn: number | null; numberOfMonths: number; hasInsufficientData: boolean },
+  metrics: { timeWeightedReturn: number | null; numberOfMonths: number; estimatedMonths?: number; hasInsufficientData: boolean },
   baseLabel: string
 ): EmailPeriodReturn | null {
   if (metrics.hasInsufficientData) return null;
   const hero = resolveHeroReturn(metrics.timeWeightedReturn, metrics.numberOfMonths);
   if (hero.value === null) return null;
-  return { value: hero.value, label: hero.label, baseLabel };
+  const estimate = estimateNotice(metrics.estimatedMonths, metrics.numberOfMonths);
+  return { value: hero.value, label: hero.label, baseLabel, ...(estimate ? { estimate } : {}) };
 }

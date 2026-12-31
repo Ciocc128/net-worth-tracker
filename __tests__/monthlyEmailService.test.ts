@@ -39,6 +39,7 @@ beforeEach(() => {
 
 // Per-collection query chains — filled per-test
 const collectionMocks: Record<string, unknown> = {};
+const readCollection = vi.fn((name: string) => Promise.resolve(collectionMocks[name] ?? { empty: true, docs: [] }));
 
 /** The chainable shape the mocked adminDb query exposes; every node resolves to the same result. */
 interface QueryChainMock {
@@ -57,7 +58,7 @@ let mockBudgetDoc: { exists: boolean; data?: () => Record<string, unknown> } = {
 function buildQueryMock(name: string) {
   const terminal = () => ({
     get: vi.fn().mockImplementation(() =>
-      Promise.resolve(collectionMocks[name] ?? { empty: true, docs: [] })
+      readCollection(name)
     ),
   });
   function chainNode(): QueryChainMock {
@@ -65,7 +66,7 @@ function buildQueryMock(name: string) {
       where: () => chainNode(),
       limit: () => terminal(),
       get: vi.fn().mockImplementation(() =>
-        Promise.resolve(collectionMocks[name] ?? { empty: true, docs: [] })
+        readCollection(name)
       ),
     };
   }
@@ -1439,6 +1440,22 @@ describe('buildMonthlyEmailData', () => {
   beforeEach(() => {
     Object.keys(collectionMocks).forEach((k) => delete collectionMocks[k]);
     mockBudgetDoc = { exists: false };
+  });
+
+  it('REN1 reuses the monthly expense and dividend queries for the return', async () => {
+    const point = (month: number, totalNetWorth: number) => ({
+      data: () => ({ year: 2025, month, totalNetWorth, liquidNetWorth: totalNetWorth, byAssetClass: {}, createdAt: new Date(2025, month - 1, 28) }),
+    });
+    collectionMocks['monthly-snapshots'] = { empty: false, docs: [point(3, 1200), point(2, 1000)] };
+    collectionMocks.expenses = { docs: [{ id: 'salary', data: () => ({
+      type: 'income', amount: 200, currency: 'EUR', categoryId: 'income', date: { toDate: () => new Date(2025, 2, 10) },
+    }) }] };
+    readCollection.mockClear();
+    const result = await buildMonthlyEmailData('user-1', 2025, 3);
+    // March grows by the deposit alone. Neither a second window nor a daily lookup is needed.
+    expect(result?.periodReturn?.value).toBe(0);
+    expect(readCollection.mock.calls.flat().filter(name => ['expenses', 'dividends', 'expense-days'].includes(name)).sort())
+      .toEqual(['dividends', 'expenses']);
   });
 
   it('attaches budget alerts for an exceeded expense budget', async () => {

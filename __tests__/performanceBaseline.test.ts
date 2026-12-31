@@ -177,7 +177,7 @@ describe('calculatePerformanceForPeriod — Storico (ALL)', () => {
   it('apre la misura il mese DOPO il primo snapshot', async () => {
     const metrics = await metricsFor(snapshots, 'ALL', januaryIncome);
 
-    expect(metrics.startDate).toEqual(new Date(2024, 1, 1)); // 1 febbraio, non 1 gennaio
+    expect(metrics.startDate).toEqual(new Date('2024-01-31T23:00:00Z')); // 1 febbraio, non 1 gennaio
     expect(metrics.numberOfMonths).toBe(11); // 12 snapshot → 11 rendimenti mensili
     expect(metrics.nominalPeriodStart).toBeNull();
   });
@@ -236,7 +236,7 @@ describe('calculatePerformanceForPeriod — YTD', () => {
 
     expect(metrics.nominalPeriodStart).toEqual({ year: 2026, month: 1 });
     expect(resolveHasBaseline(window, metrics.nominalPeriodStart)).toBe(true);
-    expect(metrics.startDate).toEqual(new Date(2026, 0, 1));
+    expect(metrics.startDate).toEqual(new Date('2025-12-31T23:00:00Z'));
     expect(metrics.numberOfMonths).toBe(2); // gennaio e febbraio
     expect(metrics.startNetWorth).toBeCloseTo(100000 * Math.pow(1.01, 2), 6); // dicembre
     expect(metrics.roi!).toBeCloseTo((Math.pow(1.01, 2) - 1) * 100, 6);
@@ -251,7 +251,7 @@ describe('calculatePerformanceForPeriod — YTD', () => {
     expect(resolveHasBaseline(window, metrics.nominalPeriodStart)).toBe(false);
     // Gennaio resta la valutazione di partenza (è l unica disponibile), ma il suo risparmio non
     // viene ri-sottratto e il mese non viene contato come misurato.
-    expect(metrics.startDate).toEqual(new Date(2026, 1, 1));
+    expect(metrics.startDate).toEqual(new Date('2026-01-31T23:00:00Z'));
     expect(metrics.numberOfMonths).toBe(1);
     expect(metrics.netCashFlow).toBe(0);
     expect(metrics.timeWeightedReturn!).toBeCloseTo(ANNUALIZED_1_PCT, 6);
@@ -291,7 +291,7 @@ describe('calculatePerformanceForPeriod — 3Y su 14 mesi di storico', () => {
 
     expect(metrics.nominalPeriodStart).toEqual({ year: 2023, month: 4 });
     expect(resolveHasBaseline(window, metrics.nominalPeriodStart)).toBe(false);
-    expect(metrics.startDate).toEqual(new Date(2025, 2, 1)); // marzo 2025
+    expect(metrics.startDate).toEqual(new Date('2025-02-28T23:00:00Z')); // marzo 2025
     expect(metrics.numberOfMonths).toBe(13); // 14 snapshot → 13 rendimenti
     expect(metrics.timeWeightedReturn!).toBeCloseTo(ANNUALIZED_1_PCT, 6);
   });
@@ -311,7 +311,7 @@ describe('calculatePerformanceForPeriod — CUSTOM', () => {
     );
 
     expect(metrics.nominalPeriodStart).toEqual({ year: 2026, month: 1 });
-    expect(metrics.startDate).toEqual(new Date(2026, 0, 1));
+    expect(metrics.startDate).toEqual(new Date('2025-12-31T23:00:00Z'));
     expect(metrics.numberOfMonths).toBe(3);
     expect(metrics.startNetWorth).toBeCloseTo(100000 * Math.pow(1.01, 1), 6); // dicembre
   });
@@ -328,7 +328,7 @@ describe('calculatePerformanceForPeriod — CUSTOM', () => {
       new Date(2026, 2, 31)
     );
 
-    expect(metrics.startDate).toEqual(new Date(2026, 0, 1));
+    expect(metrics.startDate).toEqual(new Date('2025-12-31T23:00:00Z'));
     expect(metrics.numberOfMonths).toBe(3);
     expect(metrics.netCashFlow).toBe(500);
     expect(metrics.roi!).toBeCloseTo(2.53, 6); // (103030 − 100000 − 500) / 100000

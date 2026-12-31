@@ -142,6 +142,24 @@ describe('getAllPerformanceData with the inputs already read', () => {
     expect(readers.readPerformanceFlows).toHaveBeenCalledTimes(1);
   });
 
+  it('REN1 reads one movement list across all periods, none on a persisted hit', async () => {
+    const counts = () => [readers.fetchPerformanceReading, getDocMock, readers.readPerformanceFlows, setDocMock]
+      .map(mock => mock.mock.calls.length);
+    const cold = await getAllPerformanceData(UID, false, INPUTS);
+    // Sixteen valuations share one flow list. A cache hit needs only the key and its document.
+    expect(counts()).toEqual([1, 1, 1, 1]);
+    const stored = setDocMock.mock.calls[0][1];
+    getDocMock.mockResolvedValue({ exists: () => true, data: () => stored });
+    vi.clearAllMocks();
+    const warm = await getAllPerformanceData(UID, false, INPUTS);
+    expect(counts()).toEqual([1, 1, 0, 0]);
+    expect(comparable(warm.data)).toEqual(comparable(cold.data));
+    vi.clearAllMocks();
+    const forced = await getAllPerformanceData(UID, true, INPUTS);
+    expect(counts()).toEqual([1, 0, 1, 1]);
+    expect(comparable(forced.data)).toEqual(comparable(cold.data));
+  });
+
   it('should measure the base the inputs describe: the excluded house is out', async () => {
     const { data } = await getAllPerformanceData(UID, false, INPUTS);
 
@@ -235,9 +253,10 @@ describe('resolveYieldPeriods', () => {
       });
     }
     // Not five copies of one window: the year to date opens in January, the whole history in July 2025.
-    expect(periods[0].startDate).toEqual(new Date(2026, 0, 1));
+    // Italian midnight is 23:00 UTC in January and 22:00 UTC in July.
+    expect(periods[0].startDate).toEqual(new Date('2025-12-31T23:00:00Z'));
     expect(periods[0].numberOfMonths).toBe(9);
-    expect(periods[4].startDate).toEqual(new Date(2025, 6, 1));
+    expect(periods[4].startDate).toEqual(new Date('2025-06-30T22:00:00Z'));
     expect(periods[4].numberOfMonths).toBe(15);
   });
 

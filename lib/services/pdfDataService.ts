@@ -97,7 +97,10 @@ export async function fetchPDFData(
     const readsExpenses = sections.cashflow || sections.fire || (sections.performance && timeFilter !== 'monthly');
     // The rows are live, and the sections of movements print them; the performance takes the running month of the same
     // reading from its copy (doc/rendimenti-review/ren15b.md § 5).
-    const flows = readsExpenses ? await readPerformanceFlows(userId, { dividendCategoryId: (await getSettings(userId))?.dividendIncomeCategoryId }) : null;
+    const contributions = sections.performance && timeFilter !== 'monthly'
+      ? await getPensionContributions(userId).catch(() => null) : [];
+    const transferIds = (contributions ?? []).flatMap(c => c.linkedExpenseId ? [c.linkedExpenseId] : []);
+    const flows = readsExpenses ? await readPerformanceFlows(userId, { ...(transferIds.length ? { transferIds } : {}), dividendCategoryId: (await getSettings(userId))?.dividendIncomeCategoryId }) : null;
     const expenses = flows?.rows ?? [];
 
     // Portfolio: uses existing assets from context
@@ -149,12 +152,13 @@ export async function fetchPDFData(
     }
 
     // Performance: calculate metrics for selected time period (current year = YTD, past year = CUSTOM January to December, total = ALL)
-    if (sections.performance && flows) {
+    if (sections.performance && flows && contributions) {
       data.performance = await preparePerformanceData(
         userId,
         context.assets,
         timeFilter,
         flows,
+        contributions,
         selectedYear
       ) ?? undefined;
     }
@@ -593,7 +597,8 @@ async function preparePerformanceData(
   userId: string,
   assets: Asset[],
   timeFilter: TimeFilter = 'total',
-  { rows, capture }: PerformanceFlows,
+  { rows, capture, transfers }: PerformanceFlows,
+  liveContributions: Awaited<ReturnType<typeof getPensionContributions>>,
   selectedYear?: number
 ): Promise<PerformanceData | null> {
   // Early exit for monthly exports (performance metrics not meaningful for single month)
@@ -614,10 +619,9 @@ async function preparePerformanceData(
     // the measured boundary flows prefer — the SAME inputs the page and the service give the base,
     // or the report prints a different TWR under the same title (the owner's own export showed
     // 26,05% against the page's 27,08% while the ledger was left out, 2026-09-07).
-    const [allSnapshots, settings, liveContributions, liveTrades, liveDividends, anchors] = await Promise.all([
+    const [allSnapshots, settings, liveTrades, liveDividends, anchors] = await Promise.all([
       getUserSnapshots(userId),
       getSettings(userId),
-      getPensionContributions(userId),
       getAssetTransactions(userId),
       getDividendReceipts(userId),
       readMarketAnchors(),
@@ -635,7 +639,7 @@ async function preparePerformanceData(
     );
     const base = resolvePerformanceBase({ snapshots, assets, contributions, settings, trades });
     // The page's branch corrections (doc/rendimenti-misura § 5.2): registry, ledger, exclusions.
-    const returnFlows: ReturnFlowContext = { dividends, trades, excludedAssetIds: base.excludedAssetIds };
+    const returnFlows: ReturnFlowContext = { dividends, trades, transfers, contributions, contributionContext: base.contributionContext, boundary: base.boundary, excludedAssetIds: base.excludedAssetIds };
 
     // Calculate base performance metrics on the projected snapshots, both flow channels merged in
     const metrics = await calculatePerformanceForPeriod(

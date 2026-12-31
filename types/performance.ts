@@ -113,6 +113,13 @@ export interface PensionBoundaryFlow {
 // Includes return metrics (ROI, CAGR, TWR), risk metrics (volatility, Sharpe, drawdown),
 // and cashflow analysis (income, expenses, dividends).
 export interface PerformanceMetrics {
+  estimatedMonths?: number;
+  missingMoney?: boolean;
+  unverifiedFx?: { name: string; month: string; currency: string }[];
+  incompletePayerHistory?: boolean;
+  unlinkedTrade?: boolean;
+  unknownAsset?: boolean;
+  unknownCurrency?: boolean;
   // Input data
   timePeriod: TimePeriod;
   // The month the user ASKED for (Jan for YTD, today − 11 months for 1Y, the picked month for

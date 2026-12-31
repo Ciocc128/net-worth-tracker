@@ -44,6 +44,11 @@
  * and by what moved the money. Every window here is whole months, and nothing is capped.
  */
 
+import type { PensionContribution } from '@/types/pension';
+import type { ContributionContext } from './performanceBase';
+import type { BoundaryPlan } from './portfolioFlows';
+import { getItalyDateIso } from './dateHelpers';
+import { appliedBalanceEffectsOf } from './cashSettlement';
 import type { AssetTransaction } from '@/types/assetTransactions';
 import type { CashFlowData } from '@/types/performance';
 import type { Expense } from '@/types/expenses';
@@ -53,6 +58,10 @@ import { monthKeyOf } from '@/lib/utils/cashFlowMap';
 
 /** What the corrections read besides the expenses: the dividend registry, the trade ledger, the base's exclusions. */
 export interface ReturnFlowContext {
+  boundary?: BoundaryPlan;
+  contributions?: PensionContribution[];
+  transfers?: Expense[];
+  contributionContext?: ContributionContext;
   dividends: DividendReceipt[];
   trades: AssetTransaction[];
   /** The `assetId`s outside the base (`PerformanceBaseResolution.excludedAssetIds`). */
@@ -93,7 +102,29 @@ interface WindowDistribution {
  * Every distribution of a window, with who paid it: the ONE scope the return corrections and the
  * printed totals share, so a figure of dividends can never disagree with the return it is part of.
  */
-function listDistributions(
+export function payerInsideBase(context: ReturnFlowContext, receipt: DividendReceipt): boolean {
+  const { assetId, paymentDate } = receipt;
+  if (context.excludedAssetIds.includes(assetId)) return false;
+  const month = monthKeyOf(paymentDate);
+  const pair = context.boundary?.intervals.find(p => p.opening < month && month <= p.closing);
+  if (!pair?.openingDetail) return true;
+  const observed = context.boundary?.firstObserved.get(assetId);
+  const purchase = pair.purchases.get(assetId);
+  return !!((observed && observed <= pair.opening) || (purchase && purchase < getItalyDateIso(paymentDate)));
+}
+
+/** Anonymous legacy receipts stay distinct. Equal amounts and dates prove no identity. */
+export function uniqueReceipts(receipts: DividendReceipt[]): DividendReceipt[] {
+  const seen = new Set<string>();
+  return receipts.filter(receipt => {
+    if (!receipt.id) return true;
+    if (seen.has(receipt.id)) return false;
+    seen.add(receipt.id);
+    return true;
+  });
+}
+
+function resolveDistributions(
   expenses: Expense[],
   context: ReturnFlowContext,
   dividendCategoryId: string | undefined,
@@ -106,7 +137,7 @@ function listDistributions(
 
   // A record names its row whatever the window: the two can fall in different months.
   const namedRows = new Set<string>();
-  for (const dividend of context.dividends) {
+  for (const dividend of uniqueReceipts(context.dividends)) {
     if (dividend.expenseId) namedRows.add(dividend.expenseId);
     if (!inWindow(dividend.paymentDate)) continue;
     out.push({
@@ -115,7 +146,7 @@ function listDistributions(
       // Read, never gross − tax: a record without a gross has its net in both, and the tax would leave twice.
       net: dividend.netAmountEur ?? dividend.netAmount,
       tax: distributionTaxEur(dividend),
-      insideBase: !excluded.has(dividend.assetId),
+      insideBase: payerInsideBase(context, dividend),
     });
   }
 
@@ -152,7 +183,7 @@ export function sumDistributions(
   endDate: Date
 ): DistributionTotals {
   const totals: DistributionTotals = { gross: 0, net: 0 };
-  for (const distribution of listDistributions(expenses, context, dividendCategoryId, startDate, endDate)) {
+  for (const distribution of resolveDistributions(expenses, context, dividendCategoryId, startDate, endDate)) {
     if (!distribution.insideBase) continue;
     totals.gross += distribution.gross;
     totals.net += distribution.net;
@@ -175,7 +206,8 @@ export function buildReturnFlowAdjustments(
   context: ReturnFlowContext,
   dividendCategoryId: string | undefined,
   startDate: Date,
-  endDate: Date
+  endDate: Date,
+  feeRows: Expense[] = expenses
 ): Map<string, MonthlyReturnAdjustment> {
   const inWindow = (date: Date) => date >= startDate && date <= endDate;
   const out = new Map<string, MonthlyReturnAdjustment>();
@@ -191,7 +223,7 @@ export function buildReturnFlowAdjustments(
   };
 
   // C_rows: a trade's fee row is a cost, not a withdrawal.
-  for (const expense of expenses) {
+  for (const expense of feeRows) {
     if (!expense.feeOfTradeId || expense.type === 'income' || expense.type === 'transfer' || !inWindow(expense.date)) continue;
     add(expense.date, Math.abs(expense.amount), 0);
   }
@@ -202,10 +234,20 @@ export function buildReturnFlowAdjustments(
     add(trade.date, -trade.withheldTaxEur, 0);
   }
 
-  // D_gross (payer inside the base) and T_distributions (whoever paid).
-  for (const distribution of listDistributions(expenses, context, dividendCategoryId, startDate, endDate)) {
+  // Only an applied, named credit omitted from savings crosses from an outside payer.
+  const excluded = new Set(context.excludedAssetIds);
+  const outsideCredits = new Set(context.dividends.filter(d => d.expenseId && !payerInsideBase(context, d)).map(d => d.expenseId));
+  for (const row of expenses) {
+    if (!dividendCategoryId || row.categoryId !== dividendCategoryId || row.type !== 'income' ||
+        !outsideCredits.has(row.id) || !inWindow(row.date)) continue;
+    for (const leg of appliedBalanceEffectsOf(row)) {
+      if (!excluded.has(leg.assetId)) add(row.date, leg.delta, 0);
+    }
+  }
+  for (const distribution of resolveDistributions(expenses, context, dividendCategoryId, startDate, endDate)) {
+    if (!distribution.insideBase) continue;
     const tax = dividendCategoryId ? distribution.tax : 0;
-    add(distribution.date, -tax, distribution.insideBase ? -distribution.gross : 0);
+    add(distribution.date, -tax, -distribution.gross);
   }
 
   return out;
@@ -250,10 +292,24 @@ export function mergeReturnAdjustments(cashFlows: CashFlowData[], adjustments: M
  */
 export function returnFlowTokens(context: ReturnFlowContext): string[] {
   const tokens = context.dividends.map(
-    (d) => `d${monthKeyOf(d.paymentDate)}:${d.assetId}:${Math.round(distributionGrossEur(d) * 100)}:${Math.round(distributionTaxEur(d) * 100)}:${d.expenseId ?? ''}`
+    d => `d${monthKeyOf(d.paymentDate)}:${JSON.stringify([d.id, getItalyDateIso(d.paymentDate), d.assetId, d.currency,
+      d.netAmount, d.netAmountEur, d.grossAmount, d.grossAmountEur, d.taxAmount, d.taxAmountEur, d.expenseId])}`
   );
   for (const trade of context.trades) {
+    tokens.push(JSON.stringify([trade.id, trade.assetId, trade.type, trade.date, trade.createdAt, trade.isBaseline,
+      trade.quantity, trade.priceEur, trade.fees, trade.withheldTaxEur, trade.linkedCashAssetId, trade.settlementSkipped]));
     if (trade.type === 'sell' && trade.withheldTaxEur) tokens.push(`t${monthKeyOf(trade.date)}:${Math.round(trade.withheldTaxEur * 100)}`);
+  }
+  for (const contribution of context.contributions ?? []) {
+    tokens.push(JSON.stringify([contribution.id, contribution.assetId, contribution.linkedExpenseId,
+      contribution.sourceCashAssetId, contribution.amount, contribution.source, contribution.createdAt ?? contribution.date]));
+  }
+  if (context.boundary) {
+    for (const pair of context.boundary.intervals) {
+      tokens.push(JSON.stringify([pair.opening, pair.closing, pair.openingDetail, pair.estimated,
+        pair.missingMoney, pair.fx, pair.unknownAssets, pair.unknownCurrency, pair.unlinkedTrade, [...pair.purchases], pair.legs]));
+    }
+    tokens.push(JSON.stringify([...context.boundary.firstObserved]));
   }
   tokens.sort();
   tokens.push(`x${[...context.excludedAssetIds].sort().join(',')}`);

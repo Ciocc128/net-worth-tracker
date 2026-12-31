@@ -48,6 +48,7 @@
  * Zero Firebase imports: a pure function of its inputs, like every `*Summary` module.
  */
 
+import { uniqueReceipts, distributionGrossEur } from './returnFlows';
 import type { Asset, MonthlySnapshot } from '@/types/assets';
 import type { CashFlowData, PeriodMonth } from '@/types/performance';
 import type { PensionContribution } from '@/types/pension';
@@ -255,6 +256,7 @@ export function attributePeriodReturn(input: AttributionInput): ReturnAttributio
 
 /** The fields of a dividend record the attribution reads. */
 export type DividendReceipt = {
+  id?: string;
   assetId: string;
   paymentDate: Date;
   netAmount: number;
@@ -285,9 +287,9 @@ export type DividendReceipt = {
  */
 export function sumDividendsByAsset(dividends: DividendReceipt[], startDate: Date, endDate: Date): Map<string, number> {
   const byAsset = new Map<string, number>();
-  for (const dividend of dividends) {
+  for (const dividend of uniqueReceipts(dividends)) {
     if (dividend.paymentDate < startDate || dividend.paymentDate > endDate) continue;
-    const amount = dividend.grossAmountEur ?? dividend.grossAmount ?? dividend.netAmountEur ?? dividend.netAmount;
+    const amount = distributionGrossEur(dividend);
     byAsset.set(dividend.assetId, (byAsset.get(dividend.assetId) ?? 0) + amount);
   }
   return byAsset;

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { assertCanAccessAccount, getApiAuthErrorResponse, requireFirebaseAuth } from '@/lib/server/apiAuth';
 import { readPerformanceExpenses, readPerformanceReading } from '@/lib/server/performanceExpenses';
 import { parseOr400, performanceExpensesSchema } from '@/lib/server/validation';
-import { toPerformanceExpenseWire, type PerformanceExpensesAnswer } from '@/lib/utils/performanceExpenses';
+import { PERFORMANCE_WIRE_VERSION, toPerformanceExpenseWire, type PerformanceExpensesAnswer } from '@/lib/utils/performanceExpenses';
 
 /**
  * POST /api/performance/expenses (doc/rendimenti-review/ren12a.md § 2)
@@ -26,15 +26,15 @@ export async function POST(request: NextRequest) {
     const decodedToken = await requireFirebaseAuth(request);
     const parsed = parseOr400(performanceExpensesSchema, await request.json().catch(() => null));
     if (!parsed.ok) return parsed.response;
-    const { ownerId, mode, from, dividendCategoryId } = parsed.data;
+    const { ownerId, mode, from, dividendCategoryId, transferIds } = parsed.data;
     await assertCanAccessAccount(decodedToken, ownerId);
 
     if (mode === 'fingerprint') {
       const answer: PerformanceExpensesAnswer = await readPerformanceReading(ownerId);
       return NextResponse.json(answer);
     }
-    const { fingerprint, capture, rows } = await readPerformanceExpenses(ownerId, { from, dividendCategoryId });
-    const answer: PerformanceExpensesAnswer = { fingerprint, capture, rows: rows.map(toPerformanceExpenseWire) };
+    const { fingerprint, capture, rows, transfers } = await readPerformanceExpenses(ownerId, { from, dividendCategoryId, dated: true, transferIds });
+    const answer: PerformanceExpensesAnswer = { version: PERFORMANCE_WIRE_VERSION, fingerprint, capture, rows: rows.map(toPerformanceExpenseWire), transfers: transfers?.map(toPerformanceExpenseWire) };
     return NextResponse.json(answer);
   } catch (error) {
     const authErrorResponse = getApiAuthErrorResponse(error);

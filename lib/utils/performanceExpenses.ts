@@ -23,7 +23,7 @@ export const PERFORMANCE_EXPENSE_FIELDS = [
   'linkedCashAssetId',
   'transferCashAssetId',
   // A pending row has moved no account yet: without the flag its legs would look applied (ren15a.md § 3).
-  'balancePending',
+  'balancePending', 'expectedFrom', 'settlementSkipped', 'transferFeeExpenseId', 'feeOfTransferId', 'debtAssetId',
   'feeOfTradeId',
   'aggregateCount',
 ] as const satisfies readonly (keyof Expense)[];
@@ -33,12 +33,16 @@ const DATE_FIELDS = ['date', 'createdAt', 'updatedAt'] as const;
 /** A row on the wire: the fields above, the dates as ISO strings. */
 export type PerformanceExpenseWire = Pick<Expense, (typeof PERFORMANCE_EXPENSE_FIELDS)[number]> & Record<(typeof DATE_FIELDS)[number], string>;
 
+export const PERFORMANCE_WIRE_VERSION = 2;
+
 export interface PerformanceExpensesAnswer {
+  version?: number;
   fingerprint: string | null;
   /** The running month's snapshot and movements, at the instant of the rest (ren15b.md § 4.2). In both modes. */
   capture: RunningMonthCapture;
   /** Only in mode `flows`. */
   rows?: PerformanceExpenseWire[];
+  transfers?: PerformanceExpenseWire[];
 }
 
 export function toPerformanceExpenseWire(row: Expense): PerformanceExpenseWire {

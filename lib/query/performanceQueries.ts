@@ -296,12 +296,12 @@ export function performanceRangeQueryOptions(ownerId: string, setup: Performance
         setup.now,
         reading,
         async () => {
-          const { rows, ...current } = await readPerformanceFlows(ownerId, { from: performanceExpensesFrom(setup.base.snapshots), dividendCategoryId: setup.dividendCategoryId });
+          const { rows, transfers, ...current } = await readPerformanceFlows(ownerId, { transferIds: setup.base.transferIds, from: performanceExpensesFrom(setup.base.snapshots), dividendCategoryId: setup.dividendCategoryId });
           // The base and the flows of the running month that came with the rows, before anything is computed.
           const { base, riskFreeRate, dividendCategoryId, returnFlows, now, captureDay, capture } = setup.withCapture(current.capture);
           const measured = await calculatePerformanceForPeriod(
             ownerId, base.snapshots, 'CUSTOM', riskFreeRate, range.start, range.end, measuredExpenses(rows, capture, now),
-            dividendCategoryId, base.pensionFlows, base.portfolioFlows, returnFlows, now, captureDay,
+            dividendCategoryId, base.pensionFlows, base.portfolioFlows, { ...returnFlows, transfers }, now, captureDay,
           );
           const withItsYields = withYields(measured, await readRangeYields(client, ownerId, measured, now));
           return { value: { ...withItsYields, captureKey: capture.captureKey }, reading: current };

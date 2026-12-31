@@ -19,7 +19,7 @@ import { expenseFlowSourceAdmin, expenseFromDoc } from '@/lib/server/expenseTota
 import { readRunningMonthIn, type ChangedExpenses } from '@/lib/server/runningMonthReader';
 import { toDate } from '@/lib/utils/dateHelpers';
 import { buildExpenseFingerprint, changedSince, isUsableVerification, MAX_CHANGED_EXPENSE_ROWS } from '@/lib/utils/expenseFingerprint';
-import { loadExpenseFlows } from '@/lib/utils/expenseTotals';
+import { italyMonthOf, monthIndex, loadExpenseFlows } from '@/lib/utils/expenseTotals';
 import type { RunningMonthCapture } from '@/lib/utils/runningMonth';
 import { EXPENSE_TOTALS_META_COLLECTION } from '@/types/expenseTotals';
 import type { Expense } from '@/types/expenses';
@@ -71,6 +71,7 @@ export async function readPerformanceReading(ownerId: string, now: Date = new Da
 }
 
 export interface PerformanceExpenses extends PerformanceReading {
+  transfers?: Expense[];
   /** The LIVE rows, the running month's included: who measures takes that month from `capture`. */
   rows: Expense[];
 }
@@ -80,12 +81,11 @@ export interface PerformanceExpenses extends PerformanceReading {
  * totals agree with the rows, real rows for the others and for the dividend category — with the
  * fingerprint and the running month of the same instant.
  *
- * `dated` gives the closed months by day and account (doc/rendimenti-review/ren15a.md § 3). No route
- * passes it yet (D-REN67): the engine that needs it is REN1.
+ * `dated` gives the closed months by day and account (doc/rendimenti-review/ren15a.md § 3). REN1 requests it on flow reads.
  */
 export async function readPerformanceExpenses(
   ownerId: string,
-  options: { from?: Date | null; dividendCategoryId?: string; now?: Date; dated?: true } = {},
+  options: { from?: Date | null; dividendCategoryId?: string; now?: Date; dated?: true; transferIds?: string[] } = {},
 ): Promise<PerformanceExpenses> {
   const now = options.now ?? new Date();
   return adminDb.runTransaction(
@@ -101,7 +101,19 @@ export async function readPerformanceExpenses(
         }),
         readRunningMonthIn(tx, ownerId, now, changed),
       ]);
-      return { fingerprint, capture, rows };
+      // These originals establish the source of a pension contribution only. Its debit
+      // already belongs to the daily cells. Never expose a row from another account.
+      const present = new Set(rows.map(row => row.id));
+      const ids = [...new Set(options.transferIds)].filter(id => !present.has(id));
+      if (!ids.length) return { fingerprint, capture, rows };
+      const docs = await Promise.all(ids.map(id => tx.get(adminDb.collection('expenses').doc(id))));
+      const transfers = docs.flatMap(doc => {
+        const data = doc.data();
+        return data?.userId === ownerId && data.type === 'transfer' && data.date &&
+          monthIndex(italyMonthOf(toDate(data.date))) < monthIndex(italyMonthOf(now))
+          ? [expenseFromDoc(doc.id, data)] : [];
+      });
+      return { fingerprint, capture, rows, transfers };
     },
     { readOnly: true },
   );

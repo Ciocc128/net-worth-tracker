@@ -21,6 +21,7 @@ import {
 import { describeModalStatus, describeWriteError, type ModalStatus } from '@/lib/utils/dialogNarrative';
 import { PERFORMANCE_ANALYSIS_MODEL } from '@/lib/constants/aiModels';
 import { cn } from '@/lib/utils';
+import { externalFlowOf } from '@/lib/utils/cashFlowMap';
 import { authenticatedFetch } from '@/lib/utils/authFetch';
 import { toast } from 'sonner';
 import type { PageVerdictModel, VerdictTone } from '@/lib/utils/narrative';
@@ -129,10 +130,14 @@ export function AIAnalysisDialog({
     // cannot lower a `throw` or conditionals inside a try block. A `return` here ends the read
     // exactly as it ended `fetchAnalysis`, since nothing follows the try/catch.
     const readStream = async () => {
+      const externalCapital = metrics.cashFlows.reduce((sum, row) => sum + externalFlowOf(row), 0);
       const response = await authenticatedFetch('/api/ai/analyze-performance', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, metrics, timePeriod }),
+        body: JSON.stringify({ userId, timePeriod, metrics: {
+          ...metrics, cashFlows: undefined, unverifiedFx: undefined, externalCapital,
+          investmentGain: metrics.endNetWorth - metrics.startNetWorth - externalCapital,
+        } }),
         signal: request.signal,
       });
 
