@@ -86,7 +86,7 @@ test('a 390px la riga di copertura nomina la base e main non scorre di lato', as
  * Accumulo e Portafoglio modello a 390px (fork): i bersagli dei pulsanti.
  *
  * REGRESSION GUARD: «Crea piano» visto rosso rimettendo `h-8` al posto di `TILE_ACTION_CLASS`;
- * «Con vendite mirate» visto rosso con «Differenza» mostrata di nuovo sul telefono. Copre SOLO lo
+ * «Vendere poco» visto rosso con «Differenza» mostrata di nuovo sul telefono. Copre SOLO lo
  * stato «nessun piano» (le righe di una rata richiedono un piano attivo, che nessun fixture semina).
  */
 test('AR2: a 390px nessuna cella della catena è troncata e nessun numero di passo', async ({ page }) => {
@@ -112,15 +112,15 @@ test('«Crea piano» dell’Accumulo è un bersaglio di almeno 44px sul telefono
 });
 
 /**
- * «Composizione ideale» › «Con vendite mirate» at 390px (fork, 2026-09-27). Six columns measured
+ * «Calcola il modello dai criteri» › «Vendere poco» at 390px (fork, 2026-09-27). Six columns measured
  * 393px inside a 356px dialog body during the collaudo, so the body scrolled sideways and «Tasse»
- * sat past the edge; in that mode «Differenza» now yields on a phone (`TARGETED_DIFF_CLASS`).
+ * sat past the edge; in that mode «Differenza» now yields on a phone (`DIFF_CLASS`).
  * The block turns an ideal allocation on for the base account and removes it afterwards (same
  * hooks as `allocation.spec.ts`).
  *
  * REGRESSION GUARD: seen red with «Differenza» shown on the phone again.
  */
-test.describe('Composizione ideale › Con vendite mirate a 390px', () => {
+test.describe('Calcola il modello dai criteri › Vendere poco a 390px', () => {
   const FIRESTORE = 'http://127.0.0.1:8080/v1/projects/demo-net-worth/databases/(default)/documents';
   const SETTINGS_URL = `${FIRESTORE}/assetAllocationTargets/test-user-1?updateMask.fieldPaths=idealAllocation`;
   const HEADERS = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
@@ -152,10 +152,9 @@ test.describe('Composizione ideale › Con vendite mirate a 390px', () => {
     await page.goto('/dashboard/allocation?tab=strategia', { waitUntil: 'load' });
     await expect(page.locator('section[aria-label="Portafoglio modello"]')).toBeVisible({ timeout: 60_000 });
     await page.locator('section[aria-label="Portafoglio modello"]').getByRole('button', { name: 'Calcola dai criteri' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Ricalcola il portafoglio modello' });
-    await dialog.getByRole('radio', { name: 'Con vendite mirate' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Calcola il modello dai criteri' });
+    await dialog.getByRole('radio', { name: 'Vendere poco' }).click();
     await dialog.getByLabel('Tasse massime (€)').fill('100000');
-    await dialog.getByRole('button', { name: 'Calcola' }).click();
     await expect(dialog.getByText(/^Vendi .* di tasse/)).toBeVisible({ timeout: 60_000 });
 
     const fit = await dialog.evaluate((d) => {
@@ -166,6 +165,13 @@ test.describe('Composizione ideale › Con vendite mirate a 390px', () => {
     expect(fit.tableRight, 'the table ends inside the dialog body').toBeLessThanOrEqual(fit.bodyRight);
     expect(fit.bodyScroll, 'the dialog body does not scroll sideways').toBeLessThanOrEqual(0);
     await expect(dialog.getByRole('columnheader', { name: 'Tasse' })).toBeVisible();
+
+    // D-SP6: the save is on screen whatever the body scrolls to.
+    const save = dialog.getByRole('button', { name: 'Salva il modello' });
+    await expect(save).toBeInViewport({ ratio: 1 });
+    await dialog.locator('tbody tr').last().scrollIntoViewIfNeeded();
+    await expect(save).toBeInViewport({ ratio: 1 });
+    expect((await save.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });
 });
 

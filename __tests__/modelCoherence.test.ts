@@ -169,7 +169,7 @@ describe('RB2 words', () => {
   it('a stage reads «Tappa» with the way to the final weights', async () => {
     const { describeModelStage } = await import('@/lib/utils/weightOptimizerNarrative');
     expect(describeModelStage('optimizer', { computedAt: new Date(2026, 11, 19) })[0].text).toBe(
-      "Tappa: proposto dall'ottimizzatore il 19/12/2026 in modo «Raggiungibile», senza vendere. Per avere i pesi finali ricalcolalo in Ideale. ",
+      "Tappa: proposto dall'ottimizzatore il 19/12/2026 in modo «Raggiungibile», senza vendere. Per avere i pesi finali ricalcolalo con «Partire da zero». ",
     );
   });
 

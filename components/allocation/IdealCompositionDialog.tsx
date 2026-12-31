@@ -1,22 +1,21 @@
 'use client';
 
 /**
- * IdealCompositionDialog — Allocazione's standalone weight-optimizer tool (doc/weight-optimizer-ate.md
- * §4, `ComposizioneIdealeTile`'s modal). Every candidate here is a single tradable instrument straight from the
- * portfolio — `buildStandaloneCandidates` (§4.2/§4.4) — so the tool works even with no plan open.
- * Reuses the SAME engine (`runOptimizer`) and the SAME objectives/conflicts/warnings presentation
- * (`OptimizerObjectivesReport`, §4.3) as the objectives' modal; the weights table (with its € column) and
- * the final action ("Crea un PAC con questi pesi") are its own. Never writes to Firestore — "Crea un PAC" hands the seeded
- * positions to the CALLER, which opens `AccumulationPlanDialog` itself (never two modals stacked).
+ * IdealCompositionDialog — «Calcola il modello dai criteri» (doc/accumulo-semplice/README.md § 6, D-SP6), Strategia's
+ * standalone weight optimizer. Every candidate is an instrument (or a group) straight from the portfolio —
+ * `buildStandaloneCandidates` — so it works with no plan open. Opening the window IS the request: it calculates at once and
+ * again at every change, and saves only from its footer. «Crea un PAC» hands the seeded positions to the CALLER, which opens
+ * `AccumulationPlanDialog` itself (never two modals stacked).
  *
- * Third mode «Con vendite mirate» (doc/weight-optimizer-targeted-ate.md §9) lives only here — the
- * PAC does not sell (T4): a tax cap in euro, a «Non vendere» box per row (dialog state, never
- * persisted), the estimated tax per row in sale and a total line. In that mode the table shows its
- * rows (name, current weight, box) BEFORE «Calcola», so the locks can be set first.
+ * Two ways: «Partire da zero» (`ideal`) and «Vendere poco» (`targeted`, doc/weight-optimizer-targeted-ate.md §9), with a tax
+ * cap in euro, a «Non vendere» box per row (dialog state, never persisted) and the estimated tax per row in sale. `reachable`
+ * is no longer offered: getting closer without selling is the plan's job. The weights are shares of what is held today, with
+ * no amount to invest on top (`allocableBaseEur`).
  */
 import { useMemo, useState, type MouseEvent } from 'react';
 import Link from 'next/link';
 import type { Asset, AssetAllocationTarget, AssetClass, IdealAllocationSettings } from '@/types/assets';
+import { allocableBaseEur, buildCalculationResult, buildCalculationRows, formatCalculationDiff, trimPct } from '@/lib/utils/modelCalculation';
 import type { PlanPosition, PlanDisposal, OptimizerSnapshot } from '@/types/accumulationPlan';
 import { resolveAllocationRole, type RebalanceBand } from '@/lib/utils/allocationUtils';
 import {
@@ -25,11 +24,11 @@ import {
   hasSpecificAssetTargets,
   runOptimizer,
   taxPerEuroSoldOf,
-  type OptimizerMode,
   type OptimizerResult,
   type OptimizerSaleInput,
 } from '@/lib/utils/weightOptimizer';
-import { planMemberAssetIds, weightsToSeedPositions, seedDisposalsFromSale, unitPriceEur } from '@/lib/utils/accumulationPlanUtils';
+import { isPlanDone } from '@/lib/utils/accumuloSummary';
+import { monthIndexOf, toMonthKey, planMemberAssetIds, weightsToSeedPositions, seedDisposalsFromSale, unitPriceEur } from '@/lib/utils/accumulationPlanUtils';
 import { groupMembers, modelGroups, proposalToModelWeights, describeModelExclusions, MODEL_NO_TRADABLE_INSTRUMENTS } from '@/lib/utils/modelPortfolio';
 import { useSaveModelPortfolio } from '@/lib/hooks/useModelPortfolio';
 import { modelRevision } from '@/lib/utils/accumulationPlanWrites';
@@ -41,45 +40,44 @@ import { calculateAssetValue } from '@/lib/services/assetService';
 import { useInstrumentProfiles } from '@/lib/hooks/useInstrumentProfiles';
 import { useOptimizerGeographyReference } from '@/lib/hooks/useOptimizerGeographyReference';
 import { useAccumulationPlans, selectOpenPlan } from '@/lib/hooks/useAccumulationPlan';
-import { buildIdealAllocationInput, describeIdealComposition } from '@/lib/utils/settingsNarrative';
+import { cn } from '@/lib/utils';
 import { formatPercentageIt } from '@/lib/utils/formatters';
 import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import {
-  describeOptimizerMode,
   describeSecondLevelGaps,
   describeTargetedSaleTotal,
-  formatOptimizerWeightDiffEur,
   formatSaleTaxCell,
   IDEAL_COMPOSITION_ACTION_CREATE_PAC,
-  IDEAL_COMPOSITION_AMOUNT_LABEL,
-  IDEAL_COMPOSITION_COL_CURRENT,
-  IDEAL_COMPOSITION_COL_DIFF,
-  IDEAL_COMPOSITION_COL_IDEAL,
-  IDEAL_COMPOSITION_COL_INSTRUMENT,
   IDEAL_COMPOSITION_COL_LOCK,
   IDEAL_COMPOSITION_COL_TAX,
   IDEAL_COMPOSITION_LOCK_FROZEN,
   IDEAL_COMPOSITION_LOCK_UNKNOWN_BASIS,
-  IDEAL_COMPOSITION_PLAN_ALREADY_OPEN,
-  IDEAL_COMPOSITION_REACHABLE_DISABLED_REASON,
+  IDEAL_COMPOSITION_PLAN_NOTE,
+  IDEAL_COMPOSITION_RESCALE_NOTE,
+  IDEAL_COMPOSITION_RESULT_TITLE,
   IDEAL_COMPOSITION_TAX_CAP_LABEL,
   IDEAL_COMPOSITION_TITLE,
+  MODEL_COL_DIFF,
+  MODEL_COL_INSTRUMENT,
+  MODEL_COL_MODEL,
+  MODEL_COL_TODAY,
   MODEL_SAVE_ACTION,
   MODEL_SAVE_REPLACES_NOTE,
   MODEL_SAVED_TOAST,
-  OPTIMIZER_ACTION_CALCULATE,
+  OBJECTIVES_ACTION_CANCEL,
   OPTIMIZER_ACTION_MODIFY_IN_SETTINGS,
   OPTIMIZER_OBJECTIVES_HREF,
   OPTIMIZER_LOADING_PROFILES,
   OPTIMIZER_MODE_ARIA_LABEL,
   OPTIMIZER_MODE_LABELS,
-  OPTIMIZER_OBJECTIVES_TITLE,
+  OPTIMIZER_MODE_READINGS,
   OPTIMIZER_PROFILES_FAILURE_CONSEQUENCE,
   OPTIMIZER_PROFILES_FAILURE_SUBJECT,
   OPTIMIZER_SPECIFIC_ASSETS_NOTE,
   OPTIMIZER_STATUS_INFEASIBLE_BOUNDS,
   OPTIMIZER_STATUS_NO_CANDIDATES,
 } from '@/lib/utils/weightOptimizerNarrative';
+import { INDEX_PROFILES } from '@/lib/constants/instrumentProfiles';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { NumberField } from '@/components/ui/number-field';
 import { EMPTY_DRAFT, EURO, isUnreadable, previewValue } from '@/lib/utils/numberInput';
@@ -87,22 +85,25 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
-import { NarrativeText } from '@/components/ui/narrative-text';
 import { ErrorNotice } from '@/components/ui/error-notice';
-import { OptimizerObjectivesReport } from '@/components/allocation/OptimizerReport';
+import { OptimizerClassConstraint, OptimizerNotices } from '@/components/allocation/OptimizerReport';
 
-// Targeted ATE T1: Ideale · Con vendite mirate · Raggiungibile col PAC.
+type CalculationMode = 'ideal' | 'targeted';
+
 const MODE_OPTIONS = [
   { value: 'ideal' as const, label: OPTIMIZER_MODE_LABELS.ideal },
   { value: 'targeted' as const, label: OPTIMIZER_MODE_LABELS.targeted },
-  { value: 'reachable' as const, label: OPTIMIZER_MODE_LABELS.reachable },
 ];
 
-const HEAD_CLASS = 'py-1.5 pr-2 text-xs font-medium text-muted-foreground';
-const NUM_CELL_CLASS = 'py-1.5 pr-2 text-right font-mono tabular-nums';
-/** In «Con vendite mirate» the € difference yields its width to «Tasse» on a phone: six columns
- *  measured 393px in a 356px dialog body at 390 (collaudo, 2026-09-27). */
-const TARGETED_DIFF_CLASS = 'hidden desktop:table-cell';
+/** The approved sketch's width (D-SP6): the choices and the result beside the weights. */
+const DIALOG_CLASS = 'sm:max-w-[1060px]';
+
+const LABEL_CLASS = 'text-xs font-medium text-muted-foreground';
+const HEAD_CLASS = 'py-2 pr-3 text-xs font-medium text-muted-foreground';
+const NUM_CELL_CLASS = 'whitespace-nowrap py-2 pr-3 text-right font-mono tabular-nums';
+/** The € difference shows where the table's own column has room for it; «Tasse» takes a column of its own first
+ *  (six columns measured 393px in a 356px body at 390, collaudo, 2026-09-27). */
+const DIFF_CLASS: Record<CalculationMode, string> = { ideal: 'hidden @[440px]:table-cell', targeted: 'hidden @[560px]:table-cell' };
 
 /** Why a row's «Non vendere» box is ticked and cannot be unticked, or null when it is free. */
 function forcedLockReason(asset: Asset | undefined): string | null {
@@ -120,7 +121,7 @@ interface IdealCompositionDialogProps {
   targets: AssetAllocationTarget;
   targetLeverageRatio: number;
   idealAllocation: IdealAllocationSettings;
-  /** The saved band: in Ideale and «Con vendite mirate» the classes stay within half of it (D-RB13). */
+  /** The saved band: the classes stay within half of it (D-RB13). */
   band: RebalanceBand;
   /** The saved model portfolio: its instruments, even at 0 shares, are candidates (RO1, PO10). */
   model: ModelPortfolio | null;
@@ -142,36 +143,20 @@ export function IdealCompositionDialog({
   onCreatePac,
 }: IdealCompositionDialogProps) {
   const isDemo = useDemoMode();
+  const [today] = useState(() => new Date());
   const saveModel = useSaveModelPortfolio(ownerId);
   // The model this window opened on: one saved elsewhere meanwhile refuses the save (D-SP14).
   const [expectedRevision] = useState(() => modelRevision(model));
-  const [amountInput, setAmountInput] = useState(EMPTY_DRAFT);
-  const [mode, setMode] = useState<OptimizerMode>('ideal');
-  const [calcRequested, setCalcRequested] = useState(false);
+  const [mode, setMode] = useState<CalculationMode>('ideal');
   const [taxCapInput, setTaxCapInput] = useState(EMPTY_DRAFT);
   const [lockedKeys, setLockedKeys] = useState<string[]>([]);
 
   const assetsById = useMemo(() => new Map(allAssets.map((a) => [a.id, a])), [allAssets]);
 
-  const allocablePortfolioEur = useMemo(
-    () =>
-      allAssets.reduce((sum, a) => {
-        const role = resolveAllocationRole(a);
-        if (role !== 'tradable' && role !== 'frozen') return sum;
-        const value = calculateAssetValue(a);
-        return value > 0 ? sum + value : sum;
-      }, 0),
-    [allAssets]
-  );
-  const amountEur = previewValue(amountInput) ?? 0;
-  const canReachable = amountEur > 0;
-  // «Con vendite mirate» needs no amount: rebalancing with 0 € to invest is its point (targeted ATE §9.1).
-  const effectiveMode: OptimizerMode = mode === 'reachable' && !canReachable ? 'ideal' : mode;
-  const isTargeted = effectiveMode === 'targeted';
-  // The proposal keeps the last figures that were read, but nothing is calculated, saved or turned into a plan while a
-  // field cannot be read; the tax cap counts only where it is shown.
-  const unreadFigures = isUnreadable(amountInput) || (isTargeted && isUnreadable(taxCapInput));
-  const baseEur = allocablePortfolioEur + (canReachable ? amountEur : 0);
+  const baseEur = useMemo(() => allocableBaseEur(allAssets, calculateAssetValue), [allAssets]);
+  const isTargeted = mode === 'targeted';
+  // The proposal keeps the last cap that was read, but nothing is saved or turned into a plan while the field cannot be read.
+  const unreadFigures = isTargeted && isUnreadable(taxCapInput);
   const taxCapEur = previewValue(taxCapInput) ?? 0;
   const sale: OptimizerSaleInput | undefined = useMemo(
     () => (isTargeted ? { taxCapEur, lockedKeys } : undefined),
@@ -189,10 +174,11 @@ export function IdealCompositionDialog({
     [allAssets, baseEur, evaluateAssetIds, model]
   );
   const candidateAssetIds = useMemo(() => standalone.positions.map((p) => p.buyAssetId), [standalone.positions]);
-  const profilesQuery = useInstrumentProfiles(calcRequested ? ownerId : undefined, candidateAssetIds);
+  // The plan's instruments are candidates: calculating before it is read would answer twice, with different weights.
+  const profilesQuery = useInstrumentProfiles(plansQuery.isLoading ? undefined : ownerId, candidateAssetIds);
 
   const result: OptimizerResult | null = useMemo(() => {
-    if (!profilesQuery.data) return null;
+    if (plansQuery.isLoading || !profilesQuery.data) return null;
     const profilesByTicker = new Map(Object.entries(profilesQuery.data.profiles));
     return runOptimizer({
       positions: standalone.positions,
@@ -200,7 +186,7 @@ export function IdealCompositionDialog({
       profilesByTicker,
       referenceCountries,
       settings: idealAllocation,
-      mode: effectiveMode,
+      mode,
       baseEur,
       valueOf: calculateAssetValue,
       targets,
@@ -213,12 +199,13 @@ export function IdealCompositionDialog({
     });
   }, [
     band,
+    plansQuery.isLoading,
     profilesQuery.data,
     standalone,
     assetsById,
     referenceCountries,
     idealAllocation,
-    effectiveMode,
+    mode,
     baseEur,
     targets,
     referenceAreas,
@@ -226,9 +213,6 @@ export function IdealCompositionDialog({
     targetLeverageRatio,
     sale,
   ]);
-
-
-  const readingInput = buildIdealAllocationInput(idealAllocation, targetLeverageRatio);
 
   const labelOf = (key: string): string => standalone.positions.find((p) => p.key === key)?.label ?? key;
 
@@ -256,11 +240,13 @@ export function IdealCompositionDialog({
     proposedPct: w.pct,
     ...(w.memberAssetIds ? { memberAssetIds: w.memberAssetIds } : {}),
   }));
-  const exclusionNote = modelFit ? describeModelExclusions(modelFit.excluded, labelOf) : '';
+  // The table shows the calculation's weights; what is left out is redistributed on saving, and the note says so.
+  const exclusionNote =
+    modelFit && modelFit.excluded.length > 0 ? `${describeModelExclusions(modelFit.excluded, labelOf)} ${IDEAL_COMPOSITION_RESCALE_NOTE}` : '';
 
   const buildSnapshot = (computed: OptimizerResult): OptimizerSnapshot => ({
     computedAt: new Date(),
-    mode: effectiveMode,
+    mode,
     settingsUsed: idealAllocation,
     weights: computed.weights.map((w) => ({ key: w.key, proposedPct: w.proposedPct })),
     objectives: computed.objectives,
@@ -273,7 +259,7 @@ export function IdealCompositionDialog({
     // B1: a frozen asset and a liquidity account never become PAC positions (RM2).
     const positions = weightsToSeedPositions(keptWeights);
     if (positions.length === 0) return;
-    // RP2: «Con vendite mirate» seeds its sales too (partial for an instrument that stays in the plan).
+    // RP2: «Vendere poco» seeds its sales too (partial for an instrument that stays in the plan).
     const disposals = seedDisposalsFromSale(
       result.sale?.perCandidate ?? [],
       new Set(keptWeights.map((w) => w.key)),
@@ -302,27 +288,28 @@ export function IdealCompositionDialog({
   const toggleLock = (key: string) =>
     setLockedKeys((current) => (current.includes(key) ? current.filter((k) => k !== key) : [...current, key]));
 
-  const okResult = calcRequested && result?.status === 'ok' ? result : null;
-  const weightByKey = new Map(okResult?.weights.map((w) => [w.key, w]) ?? []);
+  const okResult = result?.status === 'ok' ? result : null;
   const saleByKey = new Map(okResult?.sale?.perCandidate.map((p) => [p.key, p]) ?? []);
+  const referenceIndexLabel = idealAllocation.geography?.enabled ? (INDEX_PROFILES[idealAllocation.geography.referenceIndexId]?.label ?? null) : null;
+  const resultRows = okResult ? buildCalculationResult(okResult.objectives, band, referenceIndexLabel) : [];
+  const noCandidates = standalone.positions.length === 0 || result?.status === 'no_candidates';
+  const calculating = !noCandidates && !result && !profilesQuery.isError;
 
-  // One row per candidate; in targeted mode the rows exist before the calculation (§9.3).
-  const tableRows = isTargeted
-    ? standalone.positions.map((p) => {
-        const asset = assetsById.get(p.buyAssetId);
-        // A group weighs what ALL its members are worth, as in the other two modes (`currentValueEur`).
-        const heldEur = p.memberAssetIds.reduce((sum, id) => {
-          const member = assetsById.get(id);
-          return member ? sum + calculateAssetValue(member) : sum;
-        }, 0);
-        return {
-          key: p.key,
-          label: p.label,
-          currentPct: baseEur > 0 ? (heldEur / baseEur) * 100 : 0,
-          lockReason: forcedLockReason(asset),
-        };
-      })
-    : (okResult?.weights ?? []).map((w) => ({ key: w.key, label: w.label, currentPct: w.currentPct, lockReason: null }));
+  // The rows stand before the calculation answers, so a «Non vendere» can be ticked at once (targeted ATE §9.3).
+  const tableRows = buildCalculationRows(
+    standalone.positions.map((p) => ({
+      key: p.key,
+      label: p.label,
+      // A group weighs what ALL its members are worth, as in the solver (`currentValueEur`).
+      heldEur: p.memberAssetIds.reduce((sum, id) => {
+        const member = assetsById.get(id);
+        return member ? sum + calculateAssetValue(member) : sum;
+      }, 0),
+    })),
+    okResult?.weights ?? null,
+    baseEur,
+    isTargeted ? 'today' : 'change',
+  );
 
   const weightsTable = (
     <table className="w-full text-[13px]">
@@ -334,19 +321,19 @@ export function IdealCompositionDialog({
             </th>
           )}
           <th scope="col" className={HEAD_CLASS}>
-            {IDEAL_COMPOSITION_COL_INSTRUMENT}
+            {MODEL_COL_INSTRUMENT}
           </th>
           <th scope="col" className={`${HEAD_CLASS} text-right`}>
-            {IDEAL_COMPOSITION_COL_CURRENT}
+            {MODEL_COL_TODAY}
           </th>
           <th scope="col" className={`${HEAD_CLASS} text-right`}>
-            {IDEAL_COMPOSITION_COL_IDEAL}
+            {MODEL_COL_MODEL}
           </th>
-          <th scope="col" className={`${HEAD_CLASS} text-right ${isTargeted ? TARGETED_DIFF_CLASS : 'pr-0'}`}>
-            {IDEAL_COMPOSITION_COL_DIFF}
+          <th scope="col" className={cn(HEAD_CLASS, 'text-right', DIFF_CLASS[mode], !isTargeted && 'pr-0')}>
+            {MODEL_COL_DIFF}
           </th>
           {isTargeted && (
-            <th scope="col" className={`${HEAD_CLASS} pr-0 text-right`}>
+            <th scope="col" className={cn(HEAD_CLASS, 'pr-0 text-right')}>
               {IDEAL_COMPOSITION_COL_TAX}
             </th>
           )}
@@ -354,13 +341,12 @@ export function IdealCompositionDialog({
       </thead>
       <tbody>
         {tableRows.map((row) => {
-          const weight = weightByKey.get(row.key);
           const saleRow = saleByKey.get(row.key);
-          const locked = row.lockReason !== null || lockedKeys.includes(row.key);
+          const lockReason = isTargeted ? forcedLockReason(assetsById.get(row.key)) : null;
           const boxId = `ideal-composition-lock-${row.key}`;
           const onRowClick = (event: MouseEvent<HTMLTableRowElement>) => {
             // The box and its label toggle on their own; the rest of the row is the 44px touch target.
-            if (!isTargeted || row.lockReason !== null) return;
+            if (!isTargeted || lockReason !== null) return;
             if ((event.target as HTMLElement).closest('label, button')) return;
             toggleLock(row.key);
           };
@@ -368,36 +354,35 @@ export function IdealCompositionDialog({
             <tr
               key={row.key}
               onClick={onRowClick}
-              className={`border-b border-border last:border-0 ${isTargeted ? 'h-11 desktop:h-auto' : ''} ${
-                isTargeted && row.lockReason === null ? 'cursor-pointer' : ''
-              }`}
+              className={cn('border-b border-border last:border-0', isTargeted && 'h-11 desktop:h-auto', isTargeted && lockReason === null && 'cursor-pointer')}
             >
               {isTargeted && (
-                <td className="py-1.5 pr-2" title={row.lockReason ?? undefined}>
+                <td className="py-2 pr-3" title={lockReason ?? undefined}>
                   <Checkbox
                     id={boxId}
-                    checked={locked}
-                    disabled={row.lockReason !== null}
+                    className="block"
+                    checked={lockReason !== null || lockedKeys.includes(row.key)}
+                    disabled={lockReason !== null}
                     onCheckedChange={() => toggleLock(row.key)}
                   />
                 </td>
               )}
-              <th scope="row" className="py-1.5 pr-2 text-left font-normal text-foreground">
+              <th scope="row" className="py-2 pr-3 text-left font-normal text-foreground">
                 {isTargeted ? (
-                  <Label htmlFor={boxId} title={row.lockReason ?? undefined} className="cursor-pointer text-[13px] font-normal">
+                  <Label htmlFor={boxId} title={lockReason ?? undefined} className="cursor-pointer text-[13px] font-normal">
                     {row.label}
                   </Label>
                 ) : (
                   row.label
                 )}
               </th>
-              <td className={`${NUM_CELL_CLASS} text-muted-foreground`}>{formatPercentageIt(row.currentPct, 1)}</td>
-              <td className={`${NUM_CELL_CLASS} text-foreground`}>{weight ? formatPercentageIt(weight.proposedPct, 1) : ''}</td>
-              <td className={`${NUM_CELL_CLASS} text-muted-foreground ${isTargeted ? TARGETED_DIFF_CLASS : 'pr-0'}`}>
-                {weight ? formatOptimizerWeightDiffEur(weight.currentPct, weight.proposedPct, baseEur) : ''}
+              <td className={`${NUM_CELL_CLASS} text-muted-foreground`}>{formatPercentageIt(row.todayPct, 1)}</td>
+              <td className={cn(NUM_CELL_CLASS, 'font-semibold text-foreground', !isTargeted && 'pr-0 @[440px]:pr-3')}>{row.modelPct === null ? '' : trimPct(row.modelPct)}</td>
+              <td className={cn(NUM_CELL_CLASS, DIFF_CLASS[mode], !isTargeted && 'pr-0', (row.diffEur ?? 0) >= 0.5 ? 'text-positive' : 'text-muted-foreground')}>
+                {row.diffEur === null ? '' : formatCalculationDiff(row.diffEur)}
               </td>
               {isTargeted && (
-                <td className={`${NUM_CELL_CLASS} pr-0 text-muted-foreground`}>
+                <td className={cn(NUM_CELL_CLASS, 'pr-0 text-muted-foreground')}>
                   {saleRow ? formatSaleTaxCell(saleRow.soldEur, saleRow.taxEur) : ''}
                 </td>
               )}
@@ -408,141 +393,131 @@ export function IdealCompositionDialog({
     </table>
   );
 
+  const cannotUse = !okResult || keptWeights.length === 0 || unreadFigures;
+  // A plan whose months are over is still «active» until it is closed, and Accumulo has nothing to change in it.
+  const planRuns = openPlan?.status === 'active' && !isPlanDone(openPlan, monthIndexOf(openPlan, toMonthKey(today)));
+  // Only where the plans were read and none is open: an account keeps one plan at a time.
+  const offersPac = plansQuery.isSuccess && !openPlan;
+
   return (
-    <ResponsiveModal open={open} onClose={onClose} width="xl" title={IDEAL_COMPOSITION_TITLE}>
-      <div className="space-y-4">
-        <div className="rounded-lg bg-muted p-3">
-          <p className="mb-1.5 text-xs font-medium text-muted-foreground">
-            {OPTIMIZER_OBJECTIVES_TITLE}
-          </p>
-          <NarrativeText segments={describeIdealComposition(readingInput)} className="text-[13px] text-foreground" />
-          <Link href={OPTIMIZER_OBJECTIVES_HREF} className="mt-1.5 inline-block text-[11px] underline underline-offset-2">
-            {OPTIMIZER_ACTION_MODIFY_IN_SETTINGS}
-          </Link>
-        </div>
-
-        <div>
-          <label className="text-[13px] font-medium" htmlFor="ideal-composition-amount">
-            {IDEAL_COMPOSITION_AMOUNT_LABEL}
-          </label>
-          <NumberField
-            id="ideal-composition-amount"
-            rule={EURO}
-            boxClassName="mt-1.5 w-40"
-            messageClassName="mt-1 text-[12px]"
-            value={amountInput}
-            onChange={setAmountInput}
-          />
-        </div>
-
-        <div>
-          <SegmentedPill size="sm"
-            options={MODE_OPTIONS}
-            value={effectiveMode}
-            onChange={(next) => {
-              if (next === 'reachable' && !canReachable) return;
-              setMode(next);
-            }}
-            layoutId="ideal-composition-mode"
-            ariaLabel={OPTIMIZER_MODE_ARIA_LABEL}
-            semantics="radio"
-          />
-          <p className="mt-1.5 text-[11px] text-muted-foreground">
-            {canReachable || isTargeted ? describeOptimizerMode(effectiveMode) : IDEAL_COMPOSITION_REACHABLE_DISABLED_REASON}
-          </p>
-        </div>
-
-        {isTargeted && (
-          <div>
-            <label className="text-[13px] font-medium" htmlFor="ideal-composition-tax-cap">
-              {IDEAL_COMPOSITION_TAX_CAP_LABEL}
-            </label>
-            <NumberField
-              id="ideal-composition-tax-cap"
-              rule={EURO}
-              boxClassName="mt-1.5 w-40"
-              messageClassName="mt-1 text-[12px]"
-              value={taxCapInput}
-              onChange={setTaxCapInput}
-            />
-          </div>
-        )}
-
-        {showSpecificAssetsNote && <p className="text-[11px] text-muted-foreground">{OPTIMIZER_SPECIFIC_ASSETS_NOTE}</p>}
-
-        {secondLevelGapLines.length > 0 && (
-          <div className="flex flex-col gap-1">
-            {secondLevelGapLines.map((line) => (
-              <p key={line} className="text-[11px] text-warning-foreground">
-                {line}
-              </p>
-            ))}
-          </div>
-        )}
-
-        {isTargeted && tableRows.length > 0 && weightsTable}
-
-        {!calcRequested && (
-          <Button className="h-11 text-[12px] desktop:h-8" onClick={() => setCalcRequested(true)} disabled={standalone.positions.length === 0 || unreadFigures}>
-            {OPTIMIZER_ACTION_CALCULATE}
+    <ResponsiveModal
+      open={open}
+      onClose={onClose}
+      width="xl"
+      dialogClassName={DIALOG_CLASS}
+      title={IDEAL_COMPOSITION_TITLE}
+      footerNote={planRuns ? IDEAL_COMPOSITION_PLAN_NOTE : model ? MODEL_SAVE_REPLACES_NOTE : undefined}
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            {OBJECTIVES_ACTION_CANCEL}
           </Button>
-        )}
+          {offersPac && (
+            <Button variant="outline" onClick={handleCreatePac} disabled={cannotUse}>
+              {IDEAL_COMPOSITION_ACTION_CREATE_PAC}
+            </Button>
+          )}
+          <Button onClick={() => void handleSaveModel()} disabled={isDemo || saveModel.isPending || cannotUse}>
+            {MODEL_SAVE_ACTION}
+          </Button>
+        </>
+      }
+    >
+      <div className="@container">
+        <div className="grid gap-5 @[760px]:grid-cols-[300px_minmax(0,1fr)] @[760px]:grid-rows-[auto_1fr] @[760px]:gap-x-8">
+          <div className="min-w-0 space-y-5">
+            <div>
+              <p className={LABEL_CLASS}>{OPTIMIZER_MODE_ARIA_LABEL}</p>
+              <SegmentedPill
+                size="sm"
+                className="mt-2"
+                options={MODE_OPTIONS}
+                value={mode}
+                onChange={setMode}
+                layoutId="ideal-composition-mode"
+                ariaLabel={OPTIMIZER_MODE_ARIA_LABEL}
+                semantics="radio"
+              />
+              <p className="mt-2 text-[12px] leading-[1.5] text-muted-foreground">{OPTIMIZER_MODE_READINGS[mode]}</p>
+            </div>
 
-        {calcRequested && profilesQuery.isLoading && <p className="text-[12px] text-muted-foreground">{OPTIMIZER_LOADING_PROFILES}</p>}
-
-        {calcRequested && profilesQuery.isError && (
-          <ErrorNotice
-            compact
-            onRetry={() => void profilesQuery.refetch()}
-            notice={describeReadFailure({
-              subject: OPTIMIZER_PROFILES_FAILURE_SUBJECT,
-              consequence: OPTIMIZER_PROFILES_FAILURE_CONSEQUENCE,
-              canRetry: true,
-            })}
-          />
-        )}
-
-        {calcRequested && result && (
-          <>
-            {result.status === 'no_candidates' && <p className="text-[12px] text-muted-foreground">{OPTIMIZER_STATUS_NO_CANDIDATES}</p>}
-            {result.status === 'infeasible_bounds' && (
-              <p className="text-[12px] text-destructive">{OPTIMIZER_STATUS_INFEASIBLE_BOUNDS}</p>
+            {isTargeted && (
+              <div>
+                <label className="text-[13px] font-medium" htmlFor="ideal-composition-tax-cap">
+                  {IDEAL_COMPOSITION_TAX_CAP_LABEL}
+                </label>
+                <NumberField
+                  id="ideal-composition-tax-cap"
+                  rule={EURO}
+                  boxClassName="mt-1.5 w-40"
+                  messageClassName="mt-1 text-[12px]"
+                  value={taxCapInput}
+                  onChange={setTaxCapInput}
+                />
+              </div>
             )}
 
-            {result.status === 'ok' && (
-              <>
-                {!isTargeted && weightsTable}
-                {isTargeted && result.sale && <p className="text-[13px] text-foreground">{describeTargetedSaleTotal(result.sale)}</p>}
-
-                <OptimizerObjectivesReport result={result} labelOf={labelOf} />
-
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      className="h-11 text-[12px] desktop:h-8"
-                      onClick={() => void handleSaveModel()}
-                      disabled={isDemo || saveModel.isPending || keptWeights.length === 0 || unreadFigures}
-                    >
-                      {MODEL_SAVE_ACTION}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="h-11 text-[12px] desktop:h-8"
-                      onClick={handleCreatePac}
-                      disabled={!!openPlan || keptWeights.length === 0 || unreadFigures}
-                    >
-                      {IDEAL_COMPOSITION_ACTION_CREATE_PAC}
-                    </Button>
-                  </div>
-                  {model && <p className="mt-1.5 text-[11px] text-muted-foreground">{MODEL_SAVE_REPLACES_NOTE}</p>}
-                  {exclusionNote && <p className="mt-1.5 text-[11px] text-muted-foreground">{exclusionNote}</p>}
-                  {keptWeights.length === 0 && <p className="mt-1.5 text-[11px] text-muted-foreground">{MODEL_NO_TRADABLE_INSTRUMENTS}</p>}
-                  {openPlan && <p className="mt-1.5 text-[11px] text-muted-foreground">{IDEAL_COMPOSITION_PLAN_ALREADY_OPEN}</p>}
+            <section aria-label={IDEAL_COMPOSITION_RESULT_TITLE} className="rounded-xl bg-muted p-4">
+              <p className={LABEL_CLASS}>{IDEAL_COMPOSITION_RESULT_TITLE}</p>
+              {noCandidates && <p className="mt-2 text-[13px] text-foreground">{OPTIMIZER_STATUS_NO_CANDIDATES}</p>}
+              {calculating && <p className="mt-2 text-[13px] text-muted-foreground">{OPTIMIZER_LOADING_PROFILES}</p>}
+              {result?.status === 'infeasible_bounds' && <p className="mt-2 text-[13px] text-destructive">{OPTIMIZER_STATUS_INFEASIBLE_BOUNDS}</p>}
+              {profilesQuery.isError && !result && (
+                <div className="mt-2">
+                  <ErrorNotice
+                    compact
+                    onRetry={() => void profilesQuery.refetch()}
+                    notice={describeReadFailure({
+                      subject: OPTIMIZER_PROFILES_FAILURE_SUBJECT,
+                      consequence: OPTIMIZER_PROFILES_FAILURE_CONSEQUENCE,
+                      canRetry: true,
+                    })}
+                  />
                 </div>
-              </>
+              )}
+              {okResult && (
+                <>
+                  <dl className="mt-1 divide-y divide-border">
+                    {resultRows.map((row) => (
+                      <div key={row.id} className="flex items-baseline justify-between gap-3 py-2 text-[13px]">
+                        <dt className="min-w-0 text-muted-foreground">{row.label}</dt>
+                        <dd className={cn('text-right font-semibold tabular-nums', row.missed ? 'text-warning-foreground' : 'text-foreground')}>{row.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {okResult.sale && <p className="mt-2 text-[12px] leading-[1.5] text-foreground">{describeTargetedSaleTotal(okResult.sale)}</p>}
+                  <OptimizerClassConstraint result={okResult} />
+                </>
+              )}
+              {/* The criteria open in a dialog of this same page: this one gives way to it. */}
+              <Link href={OPTIMIZER_OBJECTIVES_HREF} onClick={onClose} className="-mb-2 mt-1 inline-flex min-h-11 items-center text-[12px] underline underline-offset-2 desktop:min-h-8">
+                {OPTIMIZER_ACTION_MODIFY_IN_SETTINGS}
+              </Link>
+            </section>
+          </div>
+
+          {/* A second container: the table looks at its own column, not at the window. */}
+          <div className="@container min-w-0 @[760px]:col-start-2 @[760px]:row-span-2 @[760px]:row-start-1">
+            {tableRows.length > 0 && weightsTable}
+            {exclusionNote && <p className="mt-3 text-[12px] text-muted-foreground">{exclusionNote}</p>}
+            {okResult && keptWeights.length === 0 && <p className="mt-3 text-[12px] text-muted-foreground">{MODEL_NO_TRADABLE_INSTRUMENTS}</p>}
+          </div>
+
+          {/* Under the result where there is room beside the weights, under the weights on a phone. */}
+          <div className="min-w-0 space-y-5">
+            {okResult && <OptimizerNotices result={okResult} labelOf={labelOf} />}
+            {(secondLevelGapLines.length > 0 || showSpecificAssetsNote) && (
+              <div className="space-y-1 text-[12px]">
+                {secondLevelGapLines.map((line) => (
+                  <p key={line} className="text-warning-foreground">
+                    {line}
+                  </p>
+                ))}
+                {showSpecificAssetsNote && <p className="text-muted-foreground">{OPTIMIZER_SPECIFIC_ASSETS_NOTE}</p>}
+              </div>
             )}
-          </>
-        )}
+          </div>
+        </div>
       </div>
     </ResponsiveModal>
   );

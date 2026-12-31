@@ -7,7 +7,7 @@
  * market weights per instrument, with its date and origin — and a PAC starts from it.
  *
  * The tile shows «oggi · modello · differenza» (`describeModelVsToday`) and owns the four ways to
- * change it: «Ricalcola» (`IdealCompositionDialog`, which saves its result), «Modifica a mano»
+ * change it: «Calcola dai criteri» (`IdealCompositionDialog`, which saves its result), «Scrivi i pesi a mano»
  * (`ModelEditDialog`), «Aggiungi strumento da valutare» (`AssetDialog` in the empty mode, D7) and, from
  * the calculation, «Crea un PAC con questi pesi» — it chooses between that dialog and
  * `AccumulationPlanDialog` so two modals are never stacked. No calculation and no network call before

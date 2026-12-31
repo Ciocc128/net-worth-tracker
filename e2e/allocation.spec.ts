@@ -340,17 +340,17 @@ test.describe('Strategia e la catena dei pesi (RU8)', () => {
 });
 
 /**
- * «Composizione ideale» › «Con vendite mirate» (fork, 2026-09-27, doc/weight-optimizer-targeted-ate.md
+ * «Calcola il modello dai criteri» › «Vendere poco» (fork, 2026-09-27, doc/weight-optimizer-targeted-ate.md
  * §11.2). The base account has no ideal allocation, so this block turns one on for the duration —
  * classes only, no geography — and removes the field afterwards. With targets 60/30/10 against a
- * portfolio that is mostly Bitcoin (bought at 38.000, now 55.000), Ideale sells Bitcoin and pays
+ * portfolio that is mostly Bitcoin (bought at 38.000, now 55.000), «Partire da zero» sells Bitcoin and pays
  * tax: the mode must sell nothing at cap 0, and a «Non vendere» tick must take Bitcoin out of sale.
  * Apple is in dollars with no EUR cost basis: its box is ticked and disabled (§3, `null` = unknown).
  *
  * REGRESSION GUARD, seen red once each: the lock ignored (`applyTargetedLocks` returning every
  * candidate as sellable — Bitcoin stays in sale), and the tax column dropped from the table.
  */
-test.describe('Composizione ideale › Con vendite mirate', () => {
+test.describe('Calcola il modello dai criteri › Vendere poco', () => {
   const FIRESTORE = 'http://127.0.0.1:8080/v1/projects/demo-net-worth/databases/(default)/documents';
   const SETTINGS_URL = `${FIRESTORE}/assetAllocationTargets/test-user-1?updateMask.fieldPaths=idealAllocation`;
   const HEADERS = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
@@ -382,20 +382,24 @@ test.describe('Composizione ideale › Con vendite mirate', () => {
     await openStrategia(page);
     const tile = page.locator('section[aria-label="Portafoglio modello"]');
     await tile.getByRole('button', { name: 'Calcola dai criteri' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Ricalcola il portafoglio modello' });
+    const dialog = page.getByRole('dialog', { name: 'Calcola il modello dai criteri' });
     await expect(dialog).toBeVisible();
 
-    await dialog.getByRole('radio', { name: 'Con vendite mirate' }).click();
+    // D-SP6: two ways, no amount, and the result is there without asking.
+    await expect(dialog.getByRole('radio')).toHaveText(['Partire da zero', 'Vendere poco']);
+    await expect(dialog.getByRole('textbox')).toHaveCount(0);
+    await expect(dialog.getByRole('region', { name: 'Risultato' })).toContainText(/Classi in banda\s*\d+ su \d+/, { timeout: 60_000 });
+
+    await dialog.getByRole('radio', { name: 'Vendere poco' }).click();
     await expect(dialog.getByLabel('Tasse massime (€)')).toBeVisible();
 
-    // The rows are there BEFORE «Calcola» (§9.3), each with its box; Apple's is forced.
+    // The rows are there before the calculation answers (§9.3), each with its box; Apple's is forced.
     const row = (name: string) => dialog.locator('tbody tr', { has: page.getByText(name, { exact: true }) });
     await expect(row('Bitcoin')).toBeVisible();
     await expect(row('Apple Inc.').getByRole('checkbox')).toBeDisabled();
     await expect(row('Apple Inc.').getByRole('checkbox')).toBeChecked();
     await expect(row('Bitcoin').getByRole('checkbox')).not.toBeChecked();
 
-    await dialog.getByRole('button', { name: 'Calcola' }).click();
     const taxCell = (name: string) => row(name).locator('td').last();
 
     // Cap empty = 0: no taxed sale — every tax cell is «—» or «0,00 €», and the total says so.
@@ -414,5 +418,42 @@ test.describe('Composizione ideale › Con vendite mirate', () => {
     await row('Bitcoin').getByRole('checkbox').click();
     await expect(row('Bitcoin').getByRole('checkbox')).toBeChecked();
     await expect(taxCell('Bitcoin')).toHaveText('—');
+  });
+
+  test('«Modifica i criteri» gives way to the criteria; saving writes the model the window shows', async ({ page }) => {
+    await openStrategia(page);
+    const tile = page.locator('section[aria-label="Portafoglio modello"]');
+    const open = () => tile.getByRole('button', { name: 'Calcola dai criteri' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Calcola il modello dai criteri' });
+
+    await open();
+    await dialog.getByRole('link', { name: 'Modifica i criteri' }).click();
+    await expect(page.getByRole('dialog', { name: 'Criteri del modello' })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await page.getByRole('dialog').getByRole('button', { name: 'Annulla' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    const MODEL_URL = `${FIRESTORE}/modelPortfolios/test-user-1`;
+    const before = await fetch(MODEL_URL, { headers: HEADERS });
+    const saved = before.ok ? ((await before.json()) as { fields: unknown }).fields : null;
+    try {
+      await open();
+      await expect(dialog.getByRole('region', { name: 'Risultato' })).toContainText(/Classi in banda/, { timeout: 60_000 });
+      const shown = await dialog.locator('tbody tr').evaluateAll((rows) => rows.map((row) => row.children[2].textContent!.trim()).filter((pct) => pct !== '0%'));
+      await dialog.getByRole('button', { name: 'Salva il modello' }).click();
+      await expect(dialog).toHaveCount(0);
+      const after = (await (await fetch(MODEL_URL, { headers: HEADERS })).json()) as {
+        fields: { origin: { stringValue: string }; optimizerSnapshot: { mapValue: { fields: { mode: { stringValue: string } } } }; weights: { arrayValue: { values: Array<{ mapValue: { fields: { targetPercentage: { integerValue?: string; doubleValue?: number } } } }> } } };
+      };
+      expect(after.fields.origin.stringValue).toBe('optimizer');
+      expect(after.fields.optimizerSnapshot.mapValue.fields.mode.stringValue).toBe('ideal');
+      const written = after.fields.weights.arrayValue.values
+        .map(({ mapValue: { fields } }) => Number(fields.targetPercentage.integerValue ?? fields.targetPercentage.doubleValue))
+        .filter((pct) => pct > 0);
+      const numeric = (list: number[]) => [...list].sort((a, b) => a - b);
+      expect(numeric(written)).toEqual(numeric(shown.map((pct) => Number(pct.replace('%', '').replace(',', '.')))));
+    } finally {
+      await fetch(MODEL_URL, saved ? { method: 'PATCH', headers: HEADERS, body: JSON.stringify({ fields: saved }) } : { method: 'DELETE', headers: HEADERS });
+    }
   });
 });

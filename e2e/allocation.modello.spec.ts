@@ -82,7 +82,7 @@ test('un modello calcolato «Raggiungibile» si legge «Tappa» e dice come aver
   });
   await openStrategia(page);
   const tile = page.locator('section[aria-label="Portafoglio modello"]');
-  await expect(tile.getByText(/Tappa: proposto dall'ottimizzatore il .* in modo «Raggiungibile», senza vendere\. Per avere i pesi finali ricalcolalo in Ideale\./)).toBeVisible({
+  await expect(tile.getByText(/Tappa: proposto dall'ottimizzatore il .* in modo «Raggiungibile», senza vendere\. Per avere i pesi finali ricalcolalo con «Partire da zero»\./)).toBeVisible({
     timeout: 30_000,
   });
 });

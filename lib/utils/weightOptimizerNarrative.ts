@@ -16,7 +16,6 @@ import type { ModelCoherence } from './modelPortfolio';
 import { ASSET_CLASS_LABELS, resolveAllocationRoleWithin } from './allocationUtils';
 import { GEO_AREA_LABELS } from '@/lib/constants/geoAreas';
 import { cachedFormatCurrencyEUR, formatCurrency, formatNumberIt, formatPercentageIt } from './formatters';
-import { formatSignedCurrency } from './accumulationNarrative';
 
 const SECOND_LEVEL_GAP_NAME_LIMIT = 5;
 
@@ -197,21 +196,15 @@ export const OPTIMIZER_SPECIFIC_ASSETS_NOTE =
 
 export const OPTIMIZER_MODE_LABELS: Record<OptimizerMode, string> = {
   reachable: 'Raggiungibile col PAC',
-  ideal: 'Ideale',
-  targeted: 'Con vendite mirate',
+  ideal: 'Partire da zero',
+  targeted: 'Vendere poco',
 };
 
-/** The one-line difference shown under the mode toggle (§9.2 point 3; targeted ATE §9.6). */
-export function describeOptimizerMode(mode: OptimizerMode): string {
-  switch (mode) {
-    case 'reachable':
-      return 'Raggiungibile non scende sotto ciò che possiedi, perché il PAC non vende.';
-    case 'targeted':
-      return 'Con vendite mirate vende solo ciò che conviene di più, finché le tasse restano sotto il tetto; gli strumenti spuntati non si vendono.';
-    case 'ideal':
-      return 'Ideale ignora quanto possiedi oggi: propone i pesi più vicini ai criteri del modello, anche sotto il posseduto.';
-  }
-}
+/** The line under the two ways of the calculation (D-SP6). «Raggiungibile» is only read back from a saved snapshot. */
+export const OPTIMIZER_MODE_READINGS: Record<Exclude<OptimizerMode, 'reachable'>, string> = {
+  ideal: 'Il mix migliore, come se comprassi tutto oggi. Il piano poi ci si avvicina senza vendere.',
+  targeted: 'Vende solo ciò che conviene di più, finché le tasse restano sotto il tetto. Gli strumenti spuntati non si vendono.',
+};
 
 // ---------------------------------------------------------------------------
 // Dialog copy — no component carries an Italian literal of its own (accumulationNarrative.ts's rule)
@@ -220,15 +213,13 @@ export function describeOptimizerMode(mode: OptimizerMode): string {
 /** The objectives live in Allocazione › Accumulo since A1 (doc/pac-ottimizzatore § RV6); the query opens their modal. */
 export const OPTIMIZER_OBJECTIVES_HREF = '/dashboard/allocation?tab=strategia&obiettivi=1';
 export const OPTIMIZER_ACTION_MODIFY_IN_SETTINGS = 'Modifica i criteri';
-export const OPTIMIZER_ACTION_CALCULATE = 'Calcola';
-export const OPTIMIZER_OBJECTIVES_TITLE = 'Criteri attivi';
 export const OPTIMIZER_REPORT_TITLE = 'Rapporto';
 export const OPTIMIZER_CONFLICTS_TITLE = 'Conflitti';
 export const OPTIMIZER_WARNINGS_TITLE = 'Avvisi';
 export const OPTIMIZER_LOADING_PROFILES = 'Carico i profili degli strumenti…';
-export const OPTIMIZER_STATUS_NO_CANDIDATES = 'Nessuno strumento nel piano su cui proporre pesi.';
+export const OPTIMIZER_STATUS_NO_CANDIDATES = 'Nessuno strumento acquistabile su cui calcolare i pesi.';
 export const OPTIMIZER_STATUS_INFEASIBLE_BOUNDS = 'I limiti minimi impostati superano da soli il 100%: nessun peso proponibile.';
-export const OPTIMIZER_MODE_ARIA_LABEL = 'Modalità di calcolo dei pesi';
+export const OPTIMIZER_MODE_ARIA_LABEL = 'Come arrivarci';
 export const OPTIMIZER_PROFILES_FAILURE_SUBJECT = 'Profili strumenti';
 export const OPTIMIZER_PROFILES_FAILURE_CONSEQUENCE = 'il calcolo non può partire';
 
@@ -243,26 +234,18 @@ export interface OptimizerSnapshotSummary {
 }
 
 // ---------------------------------------------------------------------------
-// §4 — the standalone tool, Allocazione's `ComposizioneIdealeTile` + `IdealCompositionDialog`
+// §4 — the standalone tool, Strategia's `IdealCompositionDialog`
 // ---------------------------------------------------------------------------
 
-export const IDEAL_COMPOSITION_TILE_EYEBROW = 'Composizione ideale';
-export const IDEAL_COMPOSITION_TILE_OFF_READING =
-  "Imposta i criteri del modello per vedere com'è fatto il tuo portafoglio ideale, strumento per strumento.";
-export const IDEAL_COMPOSITION_TITLE = 'Ricalcola il portafoglio modello';
-export const IDEAL_COMPOSITION_AMOUNT_LABEL = 'Importo da investire (€)';
-export const IDEAL_COMPOSITION_REACHABLE_DISABLED_REASON =
-  'Inserisci un importo da investire per vedere cosa è raggiungibile senza vendere.';
-export const IDEAL_COMPOSITION_COL_INSTRUMENT = 'Strumento';
-export const IDEAL_COMPOSITION_COL_CURRENT = 'Peso attuale';
-export const IDEAL_COMPOSITION_COL_IDEAL = 'Peso ideale';
-export const IDEAL_COMPOSITION_COL_DIFF = 'Differenza';
+export const IDEAL_COMPOSITION_TITLE = 'Calcola il modello dai criteri';
+export const IDEAL_COMPOSITION_RESULT_TITLE = 'Risultato';
 export const IDEAL_COMPOSITION_ACTION_CREATE_PAC = 'Crea un PAC con questi pesi';
-export const IDEAL_COMPOSITION_PLAN_ALREADY_OPEN =
-  'Hai già un piano aperto: modificalo dal tile Accumulo.';
+export const IDEAL_COMPOSITION_RESCALE_NOTE = 'Nel modello gli altri pesi si salvano riportati a 100%.';
+/** Beside the buttons, while a plan is running: saving the model does not touch it. */
+export const IDEAL_COMPOSITION_PLAN_NOTE = 'Dopo il salvataggio, Accumulo ti mostra come cambierebbe il piano.';
 
 // ---------------------------------------------------------------------------
-// «Con vendite mirate» (doc/weight-optimizer-targeted-ate.md §9) — only in the standalone tool
+// «Vendere poco» (`targeted`, doc/weight-optimizer-targeted-ate.md §9) — only in the standalone tool
 // ---------------------------------------------------------------------------
 
 export const IDEAL_COMPOSITION_TAX_CAP_LABEL = 'Tasse massime (€)';
@@ -286,23 +269,18 @@ function wholeEuro(value: number): string {
 
 /**
  * The total line under the table (targeted ATE §9.5): «Vendi 8.213 €, paghi circa 494 € di tasse
- * (tetto 500 €).» when the cap binds, «…: è l'Ideale, il tetto di 1.000 € non serve.» when it
+ * (tetto 500 €).» when the cap binds, «…: sono i pesi di «Partire da zero», il tetto di 1.000 € non serve.» when it
  * does not, «Nessuna vendita…» when nothing is sold — and, first, the tax the Impostazioni limits
  * force when it exceeds the cap (owner's call, 2026-09-27).
  */
 export function describeTargetedSaleTotal(sale: OptimizerSaleReport): string {
-  if (sale.soldEur < SALE_NOISE_EUR) return 'Nessuna vendita: i pesi sono quelli raggiungibili col PAC.';
+  if (sale.soldEur < SALE_NOISE_EUR) return 'Nessuna vendita: a questi pesi arrivi solo comprando.';
   const sold = `Vendi ${wholeEuro(sale.soldEur)}, paghi circa ${wholeEuro(sale.taxEur)} di tasse`;
   if (sale.minTaxEur > sale.taxCapEur + SALE_NOISE_EUR) {
-    return `I limiti in Impostazioni obbligano a pagare almeno ${wholeEuro(sale.minTaxEur)} di tasse, oltre il tetto di ${wholeEuro(sale.taxCapEur)}: ${sold.charAt(0).toLowerCase()}${sold.slice(1)}.`;
+    return `I limiti nei criteri obbligano a pagare almeno ${wholeEuro(sale.minTaxEur)} di tasse, oltre il tetto di ${wholeEuro(sale.taxCapEur)}: ${sold.charAt(0).toLowerCase()}${sold.slice(1)}.`;
   }
-  if (!sale.capBinding) return `${sold}: è l'Ideale, il tetto di ${wholeEuro(sale.taxCapEur)} non serve.`;
+  if (!sale.capBinding) return `${sold}: sono i pesi di «Partire da zero», il tetto di ${wholeEuro(sale.taxCapEur)} non serve.`;
   return `${sold} (tetto ${wholeEuro(sale.taxCapEur)}).`;
-}
-
-/** «+1.240,00 €» — the weight's € distance at B, mono (The Comma Rule: never `toFixed`). */
-export function formatOptimizerWeightDiffEur(currentPct: number, proposedPct: number, baseEur: number): string {
-  return formatSignedCurrency(((proposedPct - currentPct) / 100) * baseEur);
 }
 
 // ---------------------------------------------------------------------------
@@ -412,7 +390,7 @@ export function describeModelTileAside(baseEur: number): string {
   return `pesi di mercato · base ${cachedFormatCurrencyEUR(baseEur, true)}`;
 }
 
-export const MODEL_SAVE_ACTION = 'Salva come portafoglio modello';
+export const MODEL_SAVE_ACTION = 'Salva il modello';
 export const MODEL_SAVED_TOAST = 'Portafoglio modello salvato';
 /** AL14: with an active plan and no model, the tile offers the plan's weights as the model. */
 export const MODEL_ACTION_USE_PLAN = 'Usa i pesi del piano';
@@ -468,11 +446,11 @@ export function describeClassConstraint(constraint: ClassConstraintReport | unde
 /**
  * D-RB3 — a model calculated «Raggiungibile» is a stage, not the final weights: «Tappa: proposto
  * dall'ottimizzatore il 19/12/2026 in modo «Raggiungibile», senza vendere. Per avere i pesi finali
- * ricalcolalo in Ideale.» (the sketch). Leads the tile's reading in place of `describeModelOrigin`.
+ * ricalcolalo con «Partire da zero».» (the sketch). Leads the tile's reading in place of `describeModelOrigin`.
  */
 export function describeModelStage(origin: 'manual' | 'optimizer', snapshot: { computedAt: Date }): Narrative {
   const changed = origin === 'manual' ? ', poi cambiato a mano' : '';
-  return [{ text: `Tappa: proposto dall'ottimizzatore il ${formatModelDay(snapshot.computedAt)} in modo «Raggiungibile», senza vendere${changed}. Per avere i pesi finali ricalcolalo in Ideale. ` }];
+  return [{ text: `Tappa: proposto dall'ottimizzatore il ${formatModelDay(snapshot.computedAt)} in modo «Raggiungibile», senza vendere${changed}. Per avere i pesi finali ricalcolalo con «Partire da zero». ` }];
 }
 
 /** «Il modello rispetto ai target: coerente» / «… da rivedere» (D-RB4). */
