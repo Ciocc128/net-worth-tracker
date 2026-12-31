@@ -407,8 +407,12 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
   riportano alla lettura. Sulla pagina letta a `desktop:` il bianco in fondo a Regola e Criteri è quello dello schizzo: la
   regola «senza buchi» (D-TL1) lì chiede solo colonne e bordi allineati, in modifica resta com'era. Nel portafoglio
   modello i membri di un gruppo restano su una riga loro («non riceve acquisti»), dove lo schizzo li riassume, e «Fuori dal
-  modello» dà un totale con le righe che ci stanno. Il pulsante si chiama «Calcola dai criteri», la finestra si chiama
-  «Ricalcola il portafoglio modello» fino a SP6.
+  modello» dà un totale con le righe che ci stanno.
+- **Calcola dai criteri (SP6)**. Una riga per criterio acceso: le quattro dello schizzo, più una per ogni classe con
+  sottocategorie e una per ogni tetto di gruppo; un criterio spento non ha riga. Conflitti e avvisi del solver stanno sotto il
+  risultato (sul telefono sotto i pesi), il vincolo di metà banda non rispettato e il totale delle vendite dentro. Le barre
+  per criterio restano in «Criteri del modello». Sul telefono i pulsanti del piè sono in colonna, come in ogni finestra.
+  «Crea un PAC con questi pesi» (D-SP26) sta nel piè solo se nessun piano è aperto.
 
 ## 8. Decisioni
 
@@ -453,6 +457,10 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | D-SP37 | Con un piano attivo «N su M» conta le classi con un target oggi, a fine piano o a fine piano con i pesi del modello: un insieme solo per tutto ciò che si confronta; una classe posseduta senza target si nomina a parte, senza stato né vendita, in Accumulo e in Bilanciamento | Contarla: con target 0 sarebbe quasi sempre fuori banda | presa 30/12 |
 | D-SP38 | Target, banda e stato di una riga sono quelli di fine piano; «oggi» è il portafoglio di adesso | Quelli di oggi: con un obiettivo di liquidità fisso in euro il target cambia durante il piano | presa 30/12 |
 | D-SP39 | Quote e importo accanto a «Registra»; «Segna eseguita» e «Salta» in un menu «⋯», solo sulle righe in ritardo, che stanno in cima con il titolo che dice se vendere o comprare | Tre pulsanti in fila: la riga non si legge. Vendita in ritardo in fondo: la rata conta già quei soldi. Menu su tutte le righe: toglie spazio ai nomi sul telefono, e in «Calendario» c'è già | presa 30/12 |
+| D-SP40 | «Calcola dai criteri» calcola all'apertura e a ogni modifica; nessun pulsante «Calcola» | Tenere «Calcola»: aprire la finestra è già la richiesta, e lo schizzo mostra subito il risultato. Costo: una lettura dei profili a ogni apertura, con la cache di un'ora | proposta 31/12 |
+| D-SP41 | «Classi in banda» conta sulla banda intera; geografia e sottocategorie sono «come» il riferimento entro 1 punto; oltre, si legge lo scarto massimo | Metà banda nel conteggio: un «N su M» diverso da tutte le altre pagine. Uguaglianza esatta: i pesi si muovono a mezzi punti | proposta 31/12 |
+| D-SP42 | «Partire da zero» ordina per acquisto più grande, chi esce dal modello in fondo; «Vendere poco» per peso di oggi | Un ordine solo per differenza: spuntando «Non vendere» le righe si sposterebbero sotto il dito | proposta 31/12 |
+| D-SP43 | Con uno strumento bloccato la tabella mostra i pesi del calcolo, e una frase dice che si salvano riportati a 100% | Mostrare i pesi salvati: la tabella non sarebbe più quella del calcolo di prima, che D-SP6 chiede identico | proposta 31/12 |
 
 ## 9. Difetti di oggi da chiudere qui
 
@@ -485,8 +493,10 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | SP7 | Gli strumenti a peso 0 fuori dal totale (D-SP29–33), § 5.8 | critico | SP3 |
 
 **Stato (2026-12-30)**: SP1 e SP2 su `main` (#418), SP3 (#422, conferma D-SP20–28), SP7 (#423, § 17). SP4 su `main` (#424):
-D-SP34–39 prese (34–38 confermate unendo la PR #424), review, ricontrollo e letture mirate di Codex fatti (§ 18), nessun bloccante aperto; giro sul Mac fatto il 30/12 insieme a quello di SP7 (un tetto alzato, Allocazione a 768). SP5: codice e test scritti,
-review di una sessione nuova e giro sul Mac da fare. Regole di
+D-SP34–39 prese (34–38 confermate unendo la PR #424), review, ricontrollo e letture mirate di Codex fatti (§ 18), nessun bloccante aperto; giro sul Mac fatto il 30/12 insieme a quello di SP7 (un tetto alzato, Allocazione a 768). SP5 su `main` (#428), review
+saltata per scelta del proprietario, giro sul Mac da fare. SP6: codice e test scritti (31/12), review di Codex e giro sul Mac da fare;
+D-SP40–43 da confermare. Il solver non cambia: con lo stesso portafoglio inventato la finestra nuova dà gli stessi pesi della vecchia
+con l'importo vuoto, nei due modi e con tetto di tasse 0 e 500 €. Regole di
 area in [guide/accumulo.md](../guide/accumulo.md).
 
 ## 11. Punti aperti

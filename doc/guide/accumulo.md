@@ -332,7 +332,7 @@ creare un piano in produzione — nessuna pipeline di questo repo lo fa per cont
 ## Il portafoglio modello (A2, doc/pac-ottimizzatore/README.md § RM1–RM4)
 
 Un solo set di pesi di mercato per strumento, salvato in `modelPortfolios/{ownerId}` (D-A1), da cui un PAC parte (RP1, A3: sotto,
-§ Il PAC dal modello; «Crea un PAC con questi pesi» del modale di «Ricalcola» resta come seconda entrata). Tutto — tipi, regola, tile, «Ricalcola», «Modifica a mano», strumenti da valutare, barre —
+§ Il PAC dal modello; «Crea un PAC con questi pesi» del modale di «Calcola dai criteri» resta come seconda entrata). Tutto — tipi, regola, tile, «Ricalcola», «Modifica a mano», strumenti da valutare, barre —
 è in doc/guide/ottimizzatore.md § Il portafoglio modello. **La regola Firestore va pubblicata a mano** (sezione sopra: la
 stessa console, ora con anche `match /modelPortfolios/{ownerId}`).
 
@@ -350,7 +350,7 @@ stessa console, ora con anche `match /modelPortfolios/{ownerId}`).
   (non eseguite né saltate); `buildProjectedAssets` toglie `quantity` quote dal mese `monthIndex`. Lo schema: vendita
   totale di un membro di una posizione → `disposal_full_on_position`, quantità non intera o ≤ 0 → `disposal_quantity`;
   una vendita PARZIALE di un membro non è un `duplicate_asset`. Nel passo Target «Tieni | Vendi» ha la sua intestazione e,
-  sotto «Tieni», «Vendi quote» (vuoto = nessuna vendita). «Con vendite mirate» semina le vendite
+  sotto «Tieni», «Vendi quote» (vuoto = nessuna vendita). «Vendere poco» semina le vendite
   (`seedDisposalsFromSale`: `floor(€ / prezzo)`, mai tutte le quote di una posizione, peso 0 = vendita totale fuori piano).
 - **«Cambia il piano» (RP4, D-A3; prima «Rivedi il piano»).** Solo su un piano `active`: `buildRevisedPlan` riscrive le rate
   riscrivibili dalla prima, `k` (D-SP19); le altre restano identiche, misure comprese; `baseline` non cambia; `months = (k−1) + mesi
@@ -425,7 +425,7 @@ stessa console, ora con anche `match /modelPortfolios/{ownerId}`).
 
 - **La testa di un gruppo è lo strumento che compra** (R1): `orderGroupMembers(position)` (`accumulationPlanUtils.ts`) mette `buyAssetId` per primo; il passo Target disegna la testa su quel membro (oggi %, target, da comprare e quote al SUO prezzo) e l'altro «non riceve acquisti»; `confirmGroup` salva i membri già ordinati. Prima la testa era l'indice 0 della lista, e un gruppo `[vecchio, nuovo]` mostrava le quote sul prezzo del vecchio.
 - **Il Calendario scrive le classi per nome** (R2): `ASSET_CLASS_LABELS`, solo le classi con peso o target (`liveClassEntries`, ); mai la chiave Firestore. I bottoni di riga sono `h-11 desktop:h-7` (R3).
-- **Le parole**: il modale di «Ricalcola» si intitola «Ricalcola il portafoglio modello» (R8); l'intestazione di Allocazione sulla scheda Accumulo dice «pesi dal portafoglio modello» (o «dai pesi del piano» senza modello) e non porta «Modifica target», che scrive i target di Impostazioni che la scheda non legge (R9).
+- **Le parole**: il modale di «Calcola dai criteri» si intitola «Calcola il modello dai criteri» (SP6); l'intestazione di Allocazione sulla scheda Accumulo dice «pesi dal portafoglio modello» (o «dai pesi del piano» senza modello) e non porta «Modifica target», che scrive i target di Impostazioni che la scheda non legge (R9).
 
 ## AL2 «Rivedi il piano completo» (2026-10-16)
 

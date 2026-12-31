@@ -32,26 +32,36 @@ stretto.
 **Due punti d'ingresso, un solo motore**: lo strumento a sé (`IdealCompositionDialog`, i candidati sono gli asset
 tradable del portafoglio, uno per strumento, un `frozen` fissato al suo peso attuale) e «Prova» dei criteri
 (`ObiettiviDialog`). Passano da `runOptimizer` (`weightOptimizer.ts`, candidati + `optimizeWeights` in una chiamata) e
-condividono il rapporto (`OptimizerObjectivesReport`, `components/allocation/OptimizerReport.tsx`). La vista «Ottimizzato»
+condividono vincolo, conflitti e avvisi (`components/allocation/OptimizerReport.tsx`; le barre sono di «Prova»). La vista «Ottimizzato»
 dentro la finestra del PAC è uscita con SP3 (2026-12-29): il piano prende i pesi dal modello, e «Crea un PAC con questi
 pesi» (`weightsToSeedPositions` in `accumulationPlanUtils.ts`) apre un piano già seminato
 
-**Tre modalità, la terza solo nello strumento a sé** (2026-09-27, `doc/weight-optimizer-targeted-ate.md`):
-**Ideale** ignora il posseduto e vende tutto ciò che è in eccesso; **Raggiungibile col PAC** non scende mai
-sotto il posseduto (il PAC non vende); **Con vendite mirate**, in mezzo, vende solo ciò che conviene di più
-finché le tasse stimate restano sotto un **tetto in euro** («Tasse massime (€)», vuoto = 0), e mai gli
-strumenti spuntati **«Non vendere»** (stato del dialog, mai persistito). Ordine nel selettore: Ideale · Con
-vendite mirate · Raggiungibile. La modalità mirata non chiede un importo — si può ribilanciare con 0 € da versare — e in essa
-la tabella mostra le righe (nome, peso attuale, casella) **prima** di «Calcola», perché i blocchi si mettono
-prima del calcolo; dopo, due colonne in più: la tassa stimata sulle righe in vendita («0,00 €» su una
-vendita in perdita, «—» sulle altre; sul telefono la colonna «Differenza» le cede il posto — sei colonne
-misuravano 393 px in un corpo di 356 a 390, collaudo del 2026-09-27, `e2e/allocation.mobile.spec.ts`) e una riga del totale (`describeTargetedSaleTotal`: «Vendi X €, paghi
-circa Y € di tasse (tetto Z €).», «…: è l'Ideale, il tetto di Z € non serve.», «Nessuna vendita…»). La tassa
-per euro venduto è `taxPerEuroSoldOf` (§3 della ATE: quota di plusvalenza sul prezzo × aliquota, costo
-fiscale da `costBasisPerUnitEur`, 26% o l'aliquota dello strumento): una posizione in perdita costa 0, un
-costo fiscale sconosciuto (estero senza `averageCostEur`) è `null` e rende lo strumento **non vendibile** —
-casella spuntata e disabilitata, «Costo fiscale sconosciuto»; un `frozen` idem, «Bloccato in Impostazioni».
-Lo snapshot del PAC creato da qui porta `mode: 'targeted'`, `taxCapEur` e `lockedKeys`.
+**«Calcola il modello dai criteri»: due modi nella finestra, tre nel motore** (SP6, D-SP6, D-SP40–43, 2026-12-31;
+`IdealCompositionDialog`, `lib/utils/modelCalculation.ts`):
+
+- **«Partire da zero»** (`ideal`) ignora il posseduto e vende tutto ciò che è in eccesso. **«Vendere poco»** (`targeted`,
+  `doc/weight-optimizer-targeted-ate.md`) vende solo ciò che conviene di più finché le tasse stimate restano sotto un **tetto in
+  euro** («Tasse massime (€)», vuoto = 0), e mai gli strumenti spuntati **«Non vendere»** (stato del dialog, mai persistito).
+  `reachable` (non scende mai sotto il posseduto) resta nel motore e negli snapshot salvati, che si leggono «Tappa»: la finestra
+  non lo offre più, perché ad avvicinarsi senza vendere ci pensa il piano. Più sotto in questa guida i modi hanno i nomi del motore:
+  Ideale, Con vendite mirate, Raggiungibile.
+- Aprire la finestra è la richiesta: calcola subito e a ogni modifica, **dopo** aver letto il piano aperto (i suoi strumenti sono
+  candidati, e senza aspettarli il risultato cambierebbe da solo). Nessun importo da investire: la base è
+  `allocableBaseEur`, la stessa di prima con il campo vuoto, usata anche da «Prova» dei criteri.
+- **Il risultato** (`buildCalculationResult`): una riga per criterio acceso. «Classi in banda» conta sulla banda **intera**, come
+  ogni altro «N su M»; la metà banda del solver compare solo come frase (`OptimizerClassConstraint`). Geografia e sottocategorie
+  sono «come» il riferimento entro 1 punto. Conflitti e avvisi (`OptimizerNotices`) restano sempre visibili.
+- **La tabella** (`buildCalculationRows`): da zero in ordine di acquisto, chi esce in fondo; in «Vendere poco» nell'ordine dei pesi di
+  oggi, perché le righe hanno la casella e non devono muoversi. Lì c'è la colonna «Tasse» («0,00 €» su una vendita in perdita, «—» sulle
+  altre) e «Differenza» le cede il posto dove la colonna è stretta (container query, `e2e/allocation.mobile.spec.ts`).
+- Uno strumento bloccato resta nel calcolo al suo peso e fuori dal modello salvato: gli altri si salvano riportati a 100% e la frase lo dice.
+- «Salva il modello» sta nel piè, sempre in vista; «Crea un PAC con questi pesi» solo se nessun piano è aperto. «Modifica i criteri» chiude
+  la finestra prima di aprire quella dei criteri: mai due modali.
+
+La tassa per euro venduto è `taxPerEuroSoldOf` (§3 della ATE: quota di plusvalenza sul prezzo × aliquota, costo fiscale da
+`costBasisPerUnitEur`, 26% o l'aliquota dello strumento): una posizione in perdita costa 0, un costo fiscale sconosciuto (estero senza
+`averageCostEur`) è `null` e rende lo strumento **non vendibile** — casella spuntata e disabilitata, «Costo fiscale sconosciuto»; un
+`frozen` idem, «Bloccato in Impostazioni». Lo snapshot salvato porta `mode`, e in «Vendere poco» anche `taxCapEur` e `lockedKeys`.
 
 **Le parole degli obiettivi hanno UNA sorgente** (`buildIdealAllocationInput` in `settingsNarrative.ts`,
 2026-09-25): Impostazioni, il pannello Ottimizzato del PAC, `ComposizioneIdealeTile` e il suo dialog ne
@@ -247,8 +257,8 @@ ha peso corrente 0 e l'ottimizzatore gli dà un peso solo se un obiettivo lo chi
   si possiede (RM3). Un fondo monetario resta.
 - **Il tile «Portafoglio modello»** (`PortafoglioModelloTile`, sostituisce Composizione ideale; in Allocazione › Strategia da RU8, `#portafoglio-modello`): tabella oggi · modello ·
   differenza in euro (`describeModelVsToday`, RM4: base `M` = valore degli strumenti del modello, i «da valutare» in
-  fondo, ciò che si possiede fuori dal modello in una riga a parte); «Ricalcola» (`IdealCompositionDialog`: le tre
-  modalità, **«Salva come portafoglio modello»** scrive il risultato con `origin: 'optimizer'` e lo snapshot, «Crea un
+  fondo, ciò che si possiede fuori dal modello in una riga a parte); «Calcola dai criteri» (`IdealCompositionDialog`: i due
+  modi, **«Salva il modello»** scrive il risultato con `origin: 'optimizer'` e lo snapshot, «Crea un
   PAC con questi pesi» resta fino ad A3), «Modifica a mano» (`ModelEditDialog`: somma 100 obbligatoria, «Riporta a
   100%», `origin: 'manual'`, lo snapshot resta), «Aggiungi strumento da valutare» (`AssetDialog` `createEmpty`, il
   modello deve già esistere perché la somma resta 100).

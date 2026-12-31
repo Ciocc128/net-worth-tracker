@@ -194,6 +194,8 @@
 
 ## 🔧 Improvements
 
+- Allocazione › Strategia: «Calcola dai criteri» is one window. Two ways, «Partire da zero» and «Vendere poco» (a tax ceiling and «Non vendere» on what you keep), replace the three modes and the amount to invest; the result is ready as it opens, one line per criterion beside the weights, and «Salva il modello» stays on screen
+
 - **Piano di accumulo — «Cambia il piano» in una finestra sola** — Money, instruments and «Cosa cambia» (now and after) are together instead of in three steps, with nothing to scroll sideways on a phone. The weights come from your model portfolio, or stay the plan's own; replacing an instrument updates the plan and the model in one save
 
 - Wording: the FIRE ventaglio speaks of the «allocazione target», the optimizer's dialog is «Ricalcola il portafoglio modello», Impostazioni names the model portfolio where it said «composizione ideale», and Allocazione's header on the Accumulo tab says where its weights come from.

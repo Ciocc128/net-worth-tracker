@@ -420,7 +420,7 @@ test.describe('Calcola il modello dai criteri › Vendere poco', () => {
     await expect(taxCell('Bitcoin')).toHaveText('—');
   });
 
-  test('«Modifica i criteri» gives way to the criteria; saving writes the model the window shows', async ({ page }) => {
+  test('«Modifica i criteri» gives way to the criteria; saving writes the weights it announces', async ({ page }) => {
     await openStrategia(page);
     const tile = page.locator('section[aria-label="Portafoglio modello"]');
     const open = () => tile.getByRole('button', { name: 'Calcola dai criteri' }).click();
@@ -439,7 +439,13 @@ test.describe('Calcola il modello dai criteri › Vendere poco', () => {
     try {
       await open();
       await expect(dialog.getByRole('region', { name: 'Risultato' })).toContainText(/Classi in banda/, { timeout: 60_000 });
-      const shown = await dialog.locator('tbody tr').evaluateAll((rows) => rows.map((row) => row.children[2].textContent!.trim()).filter((pct) => pct !== '0%'));
+      // One instrument of the fixture is frozen: it stays out, the others are saved rescaled to 100, and the window says both.
+      const note = await dialog.getByText(/resta fuori: .*Nel modello gli altri pesi si salvano riportati a 100%\./).textContent();
+      const rows = await dialog.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => ({ name: tr.children[0].textContent!.trim(), pct: tr.children[2].textContent!.trim() })));
+      const kept = rows.filter((row) => !note!.includes(`${row.name} resta fuori`)).map((row) => Number(row.pct.replace('%', '').replace(',', '.')));
+      expect(kept).toHaveLength(rows.length - 1);
+      const keptTotal = kept.reduce((sum, pct) => sum + pct, 0);
+      const expected = kept.filter((pct) => pct > 0).map((pct) => (pct / keptTotal) * 100).sort((a, b) => a - b);
       await dialog.getByRole('button', { name: 'Salva il modello' }).click();
       await expect(dialog).toHaveCount(0);
       const after = (await (await fetch(MODEL_URL, { headers: HEADERS })).json()) as {
@@ -450,8 +456,9 @@ test.describe('Calcola il modello dai criteri › Vendere poco', () => {
       const written = after.fields.weights.arrayValue.values
         .map(({ mapValue: { fields } }) => Number(fields.targetPercentage.integerValue ?? fields.targetPercentage.doubleValue))
         .filter((pct) => pct > 0);
-      const numeric = (list: number[]) => [...list].sort((a, b) => a - b);
-      expect(numeric(written)).toEqual(numeric(shown.map((pct) => Number(pct.replace('%', '').replace(',', '.')))));
+      written.sort((a, b) => a - b);
+      expect(written).toHaveLength(expected.length);
+      written.forEach((pct, i) => expect(Math.abs(pct - expected[i]), `weight ${i}`).toBeLessThanOrEqual(0.05));
     } finally {
       await fetch(MODEL_URL, saved ? { method: 'PATCH', headers: HEADERS, body: JSON.stringify({ fields: saved }) } : { method: 'DELETE', headers: HEADERS });
     }
