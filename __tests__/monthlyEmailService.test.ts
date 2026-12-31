@@ -39,6 +39,7 @@ beforeEach(() => {
 
 // Per-collection query chains — filled per-test
 const collectionMocks: Record<string, unknown> = {};
+const namedExpense = vi.fn();
 const readCollection = vi.fn((name: string) => Promise.resolve(collectionMocks[name] ?? { empty: true, docs: [] }));
 
 /** The chainable shape the mocked adminDb query exposes; every node resolves to the same result. */
@@ -76,7 +77,7 @@ function buildQueryMock(name: string) {
 vi.mock('@/lib/firebase/admin', () => ({
   adminDb: {
     collection: (name: string) => ({
-      doc: () => ({ get: () => Promise.resolve(mockBudgetDoc) }),
+      doc: (id: string) => ({ get: () => name === 'expenses' ? namedExpense(id) : Promise.resolve(mockBudgetDoc) }),
       where: () => buildQueryMock(name),
     }),
   },
@@ -1440,6 +1441,51 @@ describe('buildMonthlyEmailData', () => {
   beforeEach(() => {
     Object.keys(collectionMocks).forEach((k) => delete collectionMocks[k]);
     mockBudgetDoc = { exists: false };
+  });
+
+  it('D3 matches the page when an April contribution names a March transfer outside the base', async () => {
+    const service = await import('@/lib/services/performanceService');
+    const { externalFlowOf } = await import('@/lib/utils/cashFlowMap');
+    const date = new Date('2025-03-31T12:00Z');
+    const createdAt = new Date('2025-04-02T12:00Z');
+    const userId = 'user-1';
+    const transfer = { userId, type: 'transfer', linkedCashAssetId: 'outside', transferCashAssetId: 'fund', amount: 400, date, createdAt, updatedAt: createdAt };
+    const settings = { performanceIncludesPensionFunds: true, pensionReturnStartMonth: '2025-03' };
+    const assets = [{ id: 'outside', type: 'cash', allocationRole: 'excluded' }, { id: 'fund', type: 'pensionFund' }, { id: 'etf', type: 'etf' }];
+    const snapshots = [3, 4].map(month => ({
+      userId, year: 2025, month, totalNetWorth: month === 3 ? 2000 : 2400, liquidNetWorth: 1000, byAssetClass: {},
+      byAsset: month === 4 ? [] : [{ assetId: 'etf', quantity: 10, price: 100, totalValue: 1000 },
+        { assetId: 'fund', quantity: 1, price: month === 3 ? 1000 : 1400, totalValue: month === 3 ? 1000 : 1400 }],
+    }));
+    const contribution = { id: 'c', userId, date, createdAt, assetId: 'fund', source: 'voluntary', linkedExpenseId: 'move', amount: 400 };
+    const doc = (data: { id: string }) => ({ id: data.id, data: () => data });
+    collectionMocks['monthly-snapshots'] = { empty: false, docs: snapshots.map(data => ({ data: () => data })).reverse() };
+    collectionMocks.assets = { docs: assets.map(doc) };
+    collectionMocks.pensionContributions = { docs: [doc(contribution)] };
+    mockBudgetDoc = { exists: true, data: () => settings };
+    namedExpense.mockResolvedValue({ id: 'move', data: () => transfer });
+    const setup = service.resolvePerformanceSetup({ assets, snapshots, contributions: [contribution], settings,
+      trades: [], dividends: [] } as unknown as import('@/lib/services/performanceService').PerformanceInputs,
+      { year: 2025, month: 5, state: 'none', captureKey: 'closed' }, new Date('2025-05-10T12:00Z'));
+    const page = await service.calculatePerformanceForPeriod(userId, setup.base.snapshots, 'ALL', 2, undefined, undefined,
+      [], undefined, setup.base.pensionFlows, setup.base.portfolioFlows, { ...setup.returnFlows,
+        transfers: [{ ...transfer, id: 'move' } as import('@/types/expenses').Expense] });
+    const calculate = vi.spyOn(service, 'calculatePerformanceForPeriod');
+    try {
+      const email = await buildMonthlyEmailData(userId, 2025, 4);
+      const measured = await calculate.mock.results[0].value;
+      // The March debit was outside. April receives 400, leaving 2400 − 2000 − 400 = 0 gain.
+      for (const result of [page, measured]) {
+        const flow = result.cashFlows.reduce((sum: number, row: Parameters<typeof externalFlowOf>[0]) => sum + externalFlowOf(row), 0);
+        expect(flow, result === page ? 'page' : 'email').toBe(400);
+        expect(result.endNetWorth - result.startNetWorth - flow).toBe(0);
+        expect(result.timeWeightedReturn).toBe(0);
+      }
+      expect(email?.periodReturn?.value).toBe(0);
+      expect(namedExpense).toHaveBeenCalledExactlyOnceWith('move');
+    } finally {
+      calculate.mockRestore();
+    }
   });
 
   it('REN1 reuses the monthly expense and dividend queries for the return', async () => {

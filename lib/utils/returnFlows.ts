@@ -47,6 +47,7 @@
 import type { PensionContribution } from '@/types/pension';
 import type { ContributionContext } from './performanceBase';
 import type { BoundaryPlan } from './portfolioFlows';
+import { roundToCents } from './cents';
 import { getItalyDateIso } from './dateHelpers';
 import { appliedBalanceEffectsOf } from './cashSettlement';
 import type { AssetTransaction } from '@/types/assetTransactions';
@@ -85,7 +86,11 @@ export function distributionGrossEur(dividend: DividendReceipt): number {
 
 /** The tax withheld on a registry record, in euro. */
 export function distributionTaxEur(dividend: DividendReceipt): number {
-  return dividend.taxAmountEur ?? dividend.taxAmount ?? 0;
+  if (dividend.taxAmountEur != null) return dividend.taxAmountEur;
+  if (!dividend.currency || dividend.currency === 'EUR') return dividend.taxAmount ?? 0;
+  // A foreign withholding is not an amount in euros. Missing gross or net blocks the dependent interval.
+  if (dividend.grossAmountEur == null || dividend.netAmountEur == null) return 0;
+  return roundToCents(dividend.grossAmountEur - dividend.netAmountEur);
 }
 
 /** One distribution of a window: a registry record, or an income row no record names. */

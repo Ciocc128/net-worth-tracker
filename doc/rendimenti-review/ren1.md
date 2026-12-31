@@ -15,7 +15,7 @@ Base `Ciocc128/net-worth-tracker:integrazione/rendimenti-nucleo` at `84f2ab2ed02
 
 The owner assigned Codex the first implementation stage after specification approval (D-WF-25, D-WF-29).
 Codex cannot review its own implementation. On 2026-12-30 the owner also confirmed [D-REN91–99](README.md#310-ren1-decisions)
-and chose option A for Rendimenti, approving the sketches in §§ 4.1–4.6. § 4.7 lists separate proposals.
+and chose option A for Rendimenti, approving the sketches in §§ 4.1–4.6. Secondary copy was approved on 2026-12-31 (§ 4.7, D-REN101).
 
 ## 1. Outcome and scope (AFU)
 
@@ -403,8 +403,8 @@ Count cross-month capture link reads separately on the writer. No query per pair
 
 ### 3.5 Versions and cache
 
-Propose a versioned performance wire, `CACHE_MATH_VERSION` v13-fork → v14-fork and
-`PERSIST_CACHE_VERSION` 4 → 5 (advance from actual merge base). Reject old shapes. Keep schema 1 readable, with an optional cross-month link list in the capture payload.
+Use a versioned performance wire, `CACHE_MATH_VERSION` v13-fork → v15-fork and
+`PERSIST_CACHE_VERSION` 4 → 6 (including the review fix after v14-fork and 5). Reject old shapes. Keep schema 1 readable, with an optional cross-month link list in the capture payload.
 Verify that old decoders ignore this extension. Leave the monthly totals schema unchanged. Old daily data remains readable by other consumers. Include receipt IDs, manual links, group
 membership and distinct review versions in the receipt signature, including on warm reads.
 Include opening breakdown availability and ledger replay inputs before the selected period. Keep actual calculation inputs in the key,
@@ -496,9 +496,9 @@ PDF and email place the applicable estimate and receipt sentences below the affe
 buttons. AI receives the same notices within the aggregate limits above. Without notices, keep the
 existing presentation on every surface.
 
-### 4.7 Proposed details for states outside the approved sketches
+### 4.7 Secondary states
 
-Claude proposed these seven details. The owner has neither seen nor approved these variants.
+The owner approved the secondary copy on 2026-12-31 (D-REN101). This does not move receipt confirmation into stage 1.
 
 1. **Several receipts.** Show «N incassi possono essere contati due volte.» and let «Controlla» open
    the first case, advancing to the next after each answer.
@@ -511,6 +511,8 @@ Claude proposed these seven details. The owner has neither seen nor approved the
 6. **Several unverified exchange rates.** Use one line, «Cambio non verificato per 3 strumenti: …».
 7. **Incomplete payer history, deleted card or unlinked account.** Put a sentence in «Come si calcola»
    in the affected tile. Add no line under the verdict.
+8. **Missing money.** «Manca un importo in euro per calcolare il rendimento.»
+9. **Uncertain timing.** In Contributi under «Come si calcola» show «Acquisto e incasso sono dello stesso giorno. Senza un ordine certo conta solo il possesso già documentato.»
 
 ## 5. Acceptance cases
 
@@ -680,6 +682,8 @@ The owner confirmed all nine decisions on 2026-12-30. See the [dossier register]
 | D-REN97 | Use one interval result with a compatible monthly view, versioned readers and cache bypass when evidence cannot be verified. | Parallel formulas diverge in rolling windows and reports. Reusing the old monthly key can hide a corrected link. |
 | D-REN98 | Keep ambiguous figures visible with a warning. Label legacy subset estimates. Use the [approved sketches](#41-rendimenti--option-a-under-the-verdict) in §§ 4.1–4.6 for copy, placement and controls (option A). | An unexplained gap or an apparently exact estimate hides how the figure was obtained. |
 | D-REN99 | Split REN1 into two successive integration PRs as requested in C6. First deliver the engine, readers and consumers, then manual confirmation and payment guards. Keep the single D-REN27 release. | One large PR would combine calculation review with payment writes, concurrency and UI review. |
+| D-REN100 | With 5 opening units, one documented purchase at 100 and 8 closing units without a baseline, F = 100. A buy of 5 at 100, sale of 5 at 110 and final adjustment to 0 remains excluded when absent at both endpoints. | Unexplained units are not a second purchase. Only intermediate adjustments are admissible. |
+| D-REN101 | Use the secondary copy in § 4.7, including the missing-euro headline and uncertain-order note. | Keep calculation details below the verdict when no action is required. |
 
 ### 8.2 Before implementation
 

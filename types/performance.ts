@@ -115,7 +115,8 @@ export interface PensionBoundaryFlow {
 export interface PerformanceMetrics {
   estimatedMonths?: number;
   missingMoney?: boolean;
-  unverifiedFx?: { name: string; month: string; currency: string }[];
+  uncertainTiming?: boolean;
+  unverifiedFx?: { assetId: string; name: string; month: string; currency: string }[];
   incompletePayerHistory?: boolean;
   unlinkedTrade?: boolean;
   unknownAsset?: boolean;

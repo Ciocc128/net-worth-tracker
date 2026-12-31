@@ -15,11 +15,11 @@ import 'server-only';
 
 import { Timestamp, type Transaction } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase/admin';
-import { expenseFlowSourceAdmin, expenseFromDoc } from '@/lib/server/expenseTotals';
+import { expenseFlowSourceAdmin, expenseFromDoc, readNamedTransfers } from '@/lib/server/expenseTotals';
 import { readRunningMonthIn, type ChangedExpenses } from '@/lib/server/runningMonthReader';
 import { toDate } from '@/lib/utils/dateHelpers';
 import { buildExpenseFingerprint, changedSince, isUsableVerification, MAX_CHANGED_EXPENSE_ROWS } from '@/lib/utils/expenseFingerprint';
-import { italyMonthOf, monthIndex, loadExpenseFlows } from '@/lib/utils/expenseTotals';
+import { loadExpenseFlows } from '@/lib/utils/expenseTotals';
 import type { RunningMonthCapture } from '@/lib/utils/runningMonth';
 import { EXPENSE_TOTALS_META_COLLECTION } from '@/types/expenseTotals';
 import type { Expense } from '@/types/expenses';
@@ -103,17 +103,8 @@ export async function readPerformanceExpenses(
       ]);
       // These originals establish the source of a pension contribution only. Its debit
       // already belongs to the daily cells. Never expose a row from another account.
-      const present = new Set(rows.map(row => row.id));
-      const ids = [...new Set(options.transferIds)].filter(id => !present.has(id));
-      if (!ids.length) return { fingerprint, capture, rows };
-      const docs = await Promise.all(ids.map(id => tx.get(adminDb.collection('expenses').doc(id))));
-      const transfers = docs.flatMap(doc => {
-        const data = doc.data();
-        return data?.userId === ownerId && data.type === 'transfer' && data.date &&
-          monthIndex(italyMonthOf(toDate(data.date))) < monthIndex(italyMonthOf(now))
-          ? [expenseFromDoc(doc.id, data)] : [];
-      });
-      return { fingerprint, capture, rows, transfers };
+      const transfers = await readNamedTransfers(ownerId, options.transferIds ?? [], rows, now, tx);
+      return transfers.length ? { fingerprint, capture, rows, transfers } : { fingerprint, capture, rows };
     },
     { readOnly: true },
   );

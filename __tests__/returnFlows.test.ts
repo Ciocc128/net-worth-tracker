@@ -375,10 +375,14 @@ describe('REN1 — clocks and identity', () => {
   it('A02 and K3 admit only coupons following the entry purchase', async () => {
     const receipt = { id: 'coupon', assetId: 'etf', paymentDate: new Date('2026-02-10T16:00Z'), grossAmount: 50, netAmount: 37, taxAmount: 13 };
     // Same Italian day proves no order. F = 2 × 100 and G = 1200 − 1000 − 200 = 0.
-    expect(flowOf(await measure({ ...input, dividends: [receipt] }))).toBe(200);
+    const sameDay = await measure({ ...input, dividends: [receipt] });
+    expect(flowOf(sameDay)).toBe(200);
+    expect(sameDay).toMatchObject({ uncertainTiming: true });
     receipt.paymentDate = new Date('2026-02-11T12:00Z');
     // A later coupon paid outside removes gross 50 once, even if the same ID occurs twice.
-    expect(flowOf(await measure({ ...input, dividends: [receipt, receipt] }))).toBe(150);
+    const later = await measure({ ...input, dividends: [receipt, receipt] });
+    expect(flowOf(later)).toBe(150);
+    expect(later).toMatchObject({ uncertainTiming: false });
   });
 
   it('A11 counts settlement fees and sale withholding once', async () => {
@@ -417,6 +421,7 @@ it('REN1 A07 validates a named pension transfer in a gap without adding a second
   expect(flowOf(metrics)).toBe(0);
   expect(metrics.pensionFlow).toBe(400);
   expect(metrics.measuredFlowMonths).toBe(3);
+  expect(metrics.pensionInternalFlow).toBe(400);
   expect((await run({ ...transfer, userId: 'other' })).missingMoney).toBe(true);
   expect((await run({ ...transfer, transferCashAssetId: 'other' })).missingMoney).toBe(true);
 });
@@ -460,4 +465,91 @@ describe('REN1 §5.4 — December to March across the three reading formats', ()
       }
     }
   });
+});
+
+describe('REN1 review — replay and foreign receipts', () => {
+  const values = [5, 6].map(m => snapshot(2026, m, [{ assetId: 'conto', quantity: 1000, price: 1 }]));
+  const event = (id: string, type: AssetTransaction['type'], quantity: number, priceEur: number, day: string) =>
+    ({ id, type, quantity, priceEur, userId: 'u', assetId: 'etf', date: new Date(day), createdAt: new Date(day) } as AssetTransaction);
+  const old = event('old', 'buy', 10, 100, '2024-06-05');
+  const buy = event('buy', 'buy', 5, 100, '2026-06-05');
+  const sale = event('sale', 'sell', 5, 110, '2026-06-20');
+
+  it.each([
+    { trades: [old, buy, event('split', 'adjustment', 30, 0, '2026-06-10'), event('exit', 'sell', 30, 55, '2026-06-20')], capital: 0 },
+    { trades: [old, buy, sale], capital: 0 },
+    { trades: [buy, sale], capital: -50 },
+    // D-REN100 keeps a trailing reset outside the admitted cycle even if it leaves zero unchanged.
+    { trades: [buy, sale, event('reset', 'adjustment', 0, 0, '2026-06-25')], capital: 0 },
+  ])('D1 checks opening units in unobserved cycle $trades', async ({ trades, capital }) => {
+    const result = await measure({ assets: [ETF, CONTO, CASA], snapshots: values, trades, expenses: [] });
+    // 10 + 5 + 15 − 30 and 10 + 5 − 5 both start at 10. Only 0 → 5 → 0 gives 500 − 550.
+    expect(flowOf(result)).toBe(capital);
+    expect(result.timeWeightedReturn).toBeCloseTo(((1 - capital / (1000 + capital / 2)) ** 12 - 1) * 100, 6);
+  });
+
+  it('D-REN100 counts only the documented purchase after an uncovered opening', async () => {
+    const points = [5, 8].map((quantity, i) => snapshot(2026, 5 + i, [{ assetId: 'etf', quantity, price: 100 }]));
+    const result = await measure({ snapshots: points, assets: [ETF, CASA], trades: [{ ...buy, quantity: 1 }], expenses: [] });
+    // 1 × 100 = 100. No second purchase is inferred for the other 8 − 5 − 1 units.
+    expect(flowOf(result)).toBe(100);
+  });
+
+  const date = new Date('2026-06-10T12:00Z');
+  const receipt = { assetId: 'etf', paymentDate: date, currency: 'USD', grossAmountEur: 40, netAmountEur: 30,
+    grossAmount: 52, netAmount: 39, taxAmount: 13, expenseId: 'income' };
+  const snapshots = [5, 6].map(m => snapshot(2026, m, [{ assetId: 'etf', quantity: 10, price: 100 }]));
+  const expenses = [expense('income', date, 'income', 39, { currency: 'USD', categoryId: DIV, linkedCashAssetId: 'casa' })];
+  it.each(['etf', 'casa'])('D2 resolves the named USD credit from %s', async assetId => {
+    const result = await measure({ snapshots, assets: [ETF, CASA], expenses, dividends: [{ ...receipt, assetId, taxAmountEur: 10 }] });
+    // Inside: −40 external, gain 40 on 1000 − 20. Outside payer and account: no flow.
+    expect(result.missingMoney).not.toBe(true);
+    expect(result.timeWeightedReturn).toBeCloseTo(assetId === 'etf' ? 100 * ((1 + 40 / 980) ** 12 - 1) : 0, 6);
+    expect(flowOf(result)).toBe(assetId === 'etf' ? -40 : 0);
+  });
+
+  it('D2 needs no conversion when both the payer and its destination are outside', async () => {
+    const outside = { ...receipt, assetId: 'casa', grossAmountEur: undefined, netAmountEur: undefined };
+    const result = await measure({ snapshots, assets: [ETF, CASA], expenses, dividends: [outside] });
+    // 1000 → 1000 with no included payment or settlement. No euro amount is needed.
+    expect(result.timeWeightedReturn).toBe(0);
+  });
+
+  it('D2 keeps B08 for an unnamed USD distribution', async () => {
+    const result = await measure({ snapshots, assets: [ETF, CASA], expenses });
+    // No registry amount and no conversion. 39 USD cannot stand for 39 EUR.
+    expect(result.timeWeightedReturn).toBeNull();
+  });
+
+  it('D2 keeps B08 when the included USD payer has no gross in euros', async () => {
+    const result = await measure({ snapshots, assets: [ETF, CASA], expenses, dividends: [{ ...receipt, grossAmountEur: undefined }] });
+    // 30 EUR net alone cannot establish the gross. Never subtract 52 USD as 52 EUR.
+    expect(result.missingMoney).toBe(true);
+    expect(result.timeWeightedReturn).toBeNull();
+  });
+
+  it('D5 derives C withholding in euros when the foreign tax has no EUR field', async () => {
+    const result = await measure({ snapshots, assets: [ETF], expenses: [], dividends: [receipt] });
+    // 40 EUR gross − 30 EUR net = 10 EUR withheld, despite 13 USD on the source record.
+    expect(flowOf(result)).toBe(-10);
+  });
+});
+
+it('B2 excludes a skipped account debit from internal pension transfers', async () => {
+  const contribution = { id: 'v', userId: 'u', source: 'voluntary' as const, amount: 400, assetId: 'fund',
+    date: new Date(2026, 1, 10), taxYear: 2026, deductible: true, sourceCashAssetId: 'conto', linkedExpenseId: 'move' };
+  const base = resolvePerformanceBase({
+    snapshots: [1, 2].map(month => snapshot(2026, month, [
+      { assetId: 'conto', quantity: 1000, price: 1 }, { assetId: 'fund', quantity: month === 1 ? 1000 : 1400, price: 1 },
+    ])), assets: [CONTO, asset('fund', { type: 'pensionFund' })], contributions: [contribution],
+    settings: { performanceIncludesPensionFunds: true, pensionReturnStartMonth: '2026-01' } as AssetAllocationSettings,
+  });
+  const transfer = expense('move', contribution.date, 'transfer', 400,
+    { linkedCashAssetId: 'conto', transferCashAssetId: 'fund', settlementSkipped: ['conto'] });
+  const result = await calculatePerformanceForPeriod('u', base.snapshots, 'ALL', 2, undefined, undefined,
+    [transfer], DIV, base.pensionFlows, base.portfolioFlows, { boundary: base.boundary, contributionContext: base.contributionContext,
+      contributions: [contribution], trades: [], dividends: [], excludedAssetIds: base.excludedAssetIds });
+  // Cash unchanged. Fund grows by 400, all external, so the internal share is 400 − 400 = 0.
+  expect(flowOf(result)).toBe(400);
+  expect(result.pensionInternalFlow).toBe(0);
 });

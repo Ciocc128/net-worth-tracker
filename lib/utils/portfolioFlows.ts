@@ -68,6 +68,8 @@ export function snapshotUnitEur(position: Position | undefined): number | null {
 }
 
 function completeCycle(events: Event[]) {
+  // Unobserved does not imply empty. A round trip on an existing holding is not a zero-to-zero cycle.
+  if (!events.length || !Number.isFinite(events[0].before) || Math.abs(events[0].before) > EPSILON) return false;
   let units = 0;
   let started = false;
   let reset = false;
@@ -105,7 +107,7 @@ export interface IntervalPlan {
   purchases: Map<string, string>;
   legs: SecurityLeg[];
   missingMoney: boolean;
-  fx: { name: string; month: string; currency: string }[];
+  fx: { assetId: string; name: string; month: string; currency: string }[];
   unknownAssets: string[];
   unobserved: string[];
   unknownCurrency: boolean;
@@ -217,7 +219,7 @@ export function planBoundaryFlows(
       if (!card?.currency) pair.unknownCurrency = true;
       if (card?.currency && card.currency !== 'EUR' && reference &&
           Math.abs(unit - reference.native / reference.units / (card.currency === 'GBp' ? 100 : 1)) < EPSILON) {
-        pair.fx.push({ name: card.name, currency: card.currency, month: reference === after.get(id) ? closing : opening });
+        pair.fx.push({ assetId: id, name: card.name, currency: card.currency, month: reference === after.get(id) ? closing : opening });
       }
       pair.legs.push({ assetId: id, month: closing, cents: toCents(delta * unit) });
     }

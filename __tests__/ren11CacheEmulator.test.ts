@@ -40,8 +40,11 @@ let admin: typeof import('@/lib/firebase/admin').adminDb;
 
 function checkAugust(data: PerformanceData) {
   // 1200 − 1000 − 200 = 0 and no movement through November. A lost row gives +20%.
-  expect(data.allTime.cashFlows).toHaveLength(1);
-  expect(data.allTime.cashFlows[0]).toMatchObject({ month: '2025-08', netCashFlow: 200 });
+  const rows = data.allTime.cashFlows;
+  expect(rows.map(row => [row.month, row.netCashFlow])).toEqual([
+    ['2025-08', 200], ['2025-09', 0], ['2025-10', 0], ['2025-11', 0],
+  ]);
+  expect(rows.reduce((sum, row) => sum + row.netCashFlow, 0)).toBe(200);
   expect(data.allTime.numberOfMonths).toBe(4);
   expect(data.allTime.roi).toBeCloseTo(0);
   expect(data.ytd.timeWeightedReturn).toBeCloseTo(0);

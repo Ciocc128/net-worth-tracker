@@ -142,8 +142,11 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   Opaque assets have no quantity flow. The pension channel counts fund entry and subsequent contributions.
   `prepareProjection` in `lib/utils/reconcilePortfolioFlows.ts` settles applied sides and balances each account
   separately. The unknown residual stays at interval precision. Gross distributions use the same payer history
-  in corrections, attribution and reports. Missing required money blocks dependent windows. Cache v14-fork,
-  persistence 5. Tests in `portfolioFlows`, `reconcilePortfolioFlows`, `returnFlows` and `performanceNotices`.
+  in corrections, attribution and reports. Missing required money blocks dependent windows. Cache v15-fork,
+  persistence 6. A zero-to-zero cycle also requires zero replayed opening units. Named foreign
+  credits use receipt euros and a missing foreign tax conversion uses the euro gross less net.
+  The email and page share owner-checked transfer lookups. Contributi uses the applied pension
+  classification and flags an ambiguous first purchase and receipt on the same Italian day. Tests in `portfolioFlows`, `reconcilePortfolioFlows`, `returnFlows` and `performanceNotices`.
   Declared limits: end-of-month price on the quantity branch, a split or an in-kind transfer reads as a flow, a trade
   left out of the ledger vanishes, interest credited on an account inside the base reads as a deposit UNLESS it is
   recorded as income in the dividend category (next rule).

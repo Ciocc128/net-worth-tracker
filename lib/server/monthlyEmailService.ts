@@ -115,6 +115,8 @@ import {
 } from '@/lib/utils/emailPortfolio';
 import { resolveEffectiveTargets } from '@/lib/utils/allocationComparison';
 import { resolvePensionReturnStart } from '@/lib/utils/pensionReturn';
+import { readNamedTransfers } from '@/lib/server/expenseTotals';
+import { valueEffectMonth } from '@/lib/utils/pensionReturn';
 import { resolvePerformanceBase } from '@/lib/utils/performanceBase';
 import { describeMeasurementBase } from '@/lib/utils/performanceNarrative';
 import { calculatePerformanceForPeriod } from '@/lib/services/performanceService';
@@ -1667,6 +1669,14 @@ async function buildEmailPortfolio(input: {
     const base = resolvePerformanceBase({ snapshots: closed, assets, contributions, settings, trades: transactions });
     // Typed rate, else the ECB estimate the cron stores — the page's own resolution (`resolveRiskFreeRate`).
     const stored = await readStoredMarketAnchors().catch(() => null);
+    const firstMonth = getItalyDateIso(windowStart).slice(0, 7);
+    const lastMonth = getItalyDateIso(windowEnd).slice(0, 7);
+    const transferIds = contributions.flatMap(c => {
+      if (c.source !== 'voluntary' || !c.linkedExpenseId) return [];
+      const effect = valueEffectMonth(c);
+      return effect >= firstMonth && effect <= lastMonth ? [c.linkedExpenseId] : [];
+    });
+    const transfers = await readNamedTransfers(userId, transferIds, expenses, new Date());
     const metrics = await calculatePerformanceForPeriod(
       userId,
       base.snapshots,
@@ -1680,7 +1690,7 @@ async function buildEmailPortfolio(input: {
       base.portfolioFlows,
       {
         dividends: await readReturnReceipts(userId, input.dividendDocs, expenses, settings?.dividendIncomeCategoryId),
-        trades: transactions, contributions, contributionContext: base.contributionContext,
+        trades: transactions, contributions, transfers, contributionContext: base.contributionContext,
         boundary: base.boundary, excludedAssetIds: base.excludedAssetIds,
       },
     );

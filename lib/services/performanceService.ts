@@ -88,6 +88,7 @@ const PERFORMANCE_CACHE_COLLECTION = 'performance-cache';
  * v11 = Italian measurement boundaries, explicit month labels and reference-month cache keys (REN11);
  * v12 = same formulas, but every payload before it may have been computed from expenses since
  * corrected: the key now carries their fingerprint, and the older ones are dropped whole (REN12a);
+ * v15 = replay opening, euro receipt evidence and applied pension transfers (REN1 review).
  * v14 = observed intervals, replayed units and frozen euro valuations (REN1).
  * v13 = the running month comes from its snapshot and the copy of its movements, or is left out (REN15b).
  *
@@ -98,7 +99,7 @@ const PERFORMANCE_CACHE_COLLECTION = 'performance-cache';
  * The `-fork` suffix makes this fork's key permanently distinct from upstream's, regardless of
  * shape, so a merge can never read a stale cache entry as fresh; an upstream bump is carried as `v{n}-fork`.
  */
-const CACHE_MATH_VERSION = 'v14-fork';
+const CACHE_MATH_VERSION = 'v15-fork';
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -910,7 +911,7 @@ export async function calculatePerformanceForPeriod(
   }
 
   const project = prepared ?? prepareProjection(expenses, returnFlows, dividendCategoryId, pensionFlows, portfolioFlows, startDate, flowEndDate);
-  const { cashFlows, estimatedMonths, unverifiedFx, missingMoney, incompletePayerHistory, unknownAsset, unlinkedTrade, unknownCurrency } = project(startDate, flowEndDate);
+  const { cashFlows, estimatedMonths, unverifiedFx, uncertainTiming, pensionInternalFlow, missingMoney, incompletePayerHistory, unknownAsset, unlinkedTrade, unknownCurrency } = project(startDate, flowEndDate);
   if (missingMoney) {
     return { ...baseMetrics, missingMoney,
       netCashFlow: cashFlows.reduce((sum, row) => sum + row.netCashFlow, 0),
@@ -950,7 +951,6 @@ export async function calculatePerformanceForPeriod(
   const lastMonthKey = monthKey(endMonth.year, endMonth.month);
   const inWindow = (flow: { month: string }) => flow.month >= firstMonthKey && flow.month <= lastMonthKey;
   const pensionEntryFlow = pensionFlows.filter((flow) => flow.kind === 'entry' && inWindow(flow)).reduce((sum, flow) => sum + flow.amount, 0);
-  const pensionInternalFlow = pensionFlows.filter((flow) => flow.kind === 'transfer' && inWindow(flow)).reduce((sum, flow) => sum + flow.amount, 0);
 
   // The measured boundary flows: which months they covered, and what the formulas actually
   // neutralised — the sum of `externalFlowOf` over the series, never `netCashFlow` alone.
@@ -1060,7 +1060,7 @@ export async function calculatePerformanceForPeriod(
     pensionInternalFlow,
     portfolioFlow,
     flowSource,
-    measuredFlowMonths, estimatedMonths, unverifiedFx, incompletePayerHistory, unknownAsset, unlinkedTrade, unknownCurrency,
+    measuredFlowMonths, estimatedMonths, unverifiedFx, uncertainTiming, incompletePayerHistory, unknownAsset, unlinkedTrade, unknownCurrency,
     numberOfMonths,
     ...yocMetrics,  // Spread YOC fields (will be populated by client via API)
     ...currentYieldMetrics,  // Spread Current Yield fields (will be populated by client via API)

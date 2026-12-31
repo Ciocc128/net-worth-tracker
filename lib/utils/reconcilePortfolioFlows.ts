@@ -162,11 +162,22 @@ export function prepareProjection(expenses: Expense[], context: ReturnFlowContex
   const invalidSavings = new Set<string>();
   const invalidAmounts = new Set<string>();
   const unique = new Map<string, Expense>();
-  for (const row of expenses) {
+  const named = new Map(context.dividends.filter(d => d.expenseId).map(d => [d.expenseId, d]));
+  for (const original of expenses) {
+    // The registry supplies the euro net for a named credit. The native amount never enters savings.
+    const receipt = category && original.type === 'income' && original.categoryId === category ? named.get(original.id) : undefined;
+    const net = receipt?.netAmountEur ?? (receipt?.currency && receipt.currency !== 'EUR' ? undefined : receipt?.netAmount);
+    const row = receipt && original.currency && original.currency !== 'EUR' && net != null && Number.isFinite(net)
+      ? { ...original, currency: 'EUR' as const, amount: net } : original;
     const key = JSON.stringify([row.userId, row.id]);
     const month = monthKeyOf(row.date);
     if (row.type !== 'transfer' && ((row.currency && row.currency !== 'EUR') || !Number.isFinite(row.amount))) {
-      if (category && row.type === 'income' && row.categoryId === category) invalidAmounts.add(month);
+      if (receipt) {
+        // An outside credit needs a net only for an applied deposit inside a Cashflow interval.
+        if (!payerInsideBase(context, receipt) && appliedBalanceEffectsOf(row).some(leg => !context.excludedAssetIds.includes(leg.assetId))) {
+          invalidSavings.add(month);
+        }
+      } else if (category && row.type === 'income' && row.categoryId === category) invalidAmounts.add(month);
       else invalidSavings.add(month);
       continue;
     }
@@ -178,8 +189,13 @@ export function prepareProjection(expenses: Expense[], context: ReturnFlowContex
     unique.set(key, row);
   }
   const originals = [...unique.values()];
+  const payments = new Map<string, Set<string>>();
   const receipts = new Map<string, (typeof context.dividends)[number]>();
   for (const receipt of context.dividends) {
+    if (!context.excludedAssetIds.includes(receipt.assetId)) {
+      if (!payments.has(receipt.assetId)) payments.set(receipt.assetId, new Set());
+      payments.get(receipt.assetId)!.add(getItalyDateIso(receipt.paymentDate));
+    }
     if (receipt.id) {
       const previous = receipts.get(receipt.id);
       if (previous && JSON.stringify(previous) !== JSON.stringify(receipt)) {
@@ -189,7 +205,7 @@ export function prepareProjection(expenses: Expense[], context: ReturnFlowContex
       receipts.set(receipt.id, receipt);
     }
     if (receipt.currency && receipt.currency !== 'EUR' && payerInsideBase(context, receipt) &&
-        (receipt.grossAmountEur == null || receipt.netAmountEur == null)) {
+        (!Number.isFinite(receipt.grossAmountEur) || !Number.isFinite(receipt.netAmountEur))) {
       invalidAmounts.add(monthKeyOf(receipt.paymentDate));
     }
   }
@@ -249,10 +265,13 @@ export function prepareProjection(expenses: Expense[], context: ReturnFlowContex
     }
     const missingMoney = pair.missingMoney || pair.months.some(month => invalidAmounts.has(month) ||
       (!pair.measured && invalidSavings.has(month)));
-    return { pair, trace, cash, missingMoney };
+    const uncertainTiming = pair.openingDetail && [...pair.purchases].some(([id, day]) =>
+      payments.get(id)?.has(day) && (boundary?.firstObserved.get(id) ?? '~') > pair.opening);
+    return { pair, trace, cash, missingMoney, uncertainTiming };
   });
+  const effectivePension = rules && context.contributions ? pensionRows : pension;
   const monthly = mergePensionFlows(mergeReturnAdjustments(
-    mergePortfolioFlows(savings, [...measured.values()], start, end), corrections), rules && context.contributions ? pensionRows : pension, start, end);
+    mergePortfolioFlows(savings, [...measured.values()], start, end), corrections), effectivePension, start, end);
   const buckets = new Map(monthly.map(row => [row.month, row]));
   const results = intervals.map(interval => {
     const { pair, missingMoney } = interval;
@@ -271,6 +290,9 @@ export function prepareProjection(expenses: Expense[], context: ReturnFlowContex
       context.dividends.some(d => pair.months.includes(monthKeyOf(d.paymentDate)) && !context.excludedAssetIds.includes(d.assetId)));
     return {
       cashFlows, incompletePayerHistory,
+      pensionInternalFlow: effectivePension.reduce((sum, flow) =>
+        flow.kind === 'transfer' && flow.month >= first && flow.month <= last ? sum + flow.amount : sum, 0),
+      uncertainTiming: selected.some(interval => interval.uncertainTiming),
       unknownCurrency: selected.some(({ pair }) => pair.unknownCurrency),
       unlinkedTrade: selected.some(({ pair }) => pair.unlinkedTrade),
       unknownAsset: selected.some(({ pair }) => pair.unknownAssets.length > 0),

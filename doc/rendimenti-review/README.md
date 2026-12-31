@@ -217,6 +217,8 @@ records the full rules, alternatives and reasons. The owner subsequently authori
 | D-REN97 | Use one interval result, a compatible monthly view and versioned readers. Bypass cache when evidence cannot be verified. | Parallel formulas and stale monthly keys |
 | D-REN98 | Keep ambiguous figures visible with warnings and label legacy subset estimates. Follow the [approved sketches](ren1.md#41-rendimenti--option-a-under-the-verdict) in REN1 §§ 4.1–4.6, including option A under the verdict. | Hiding the reasons behind a tap (option B) |
 | D-REN99 | Deliver the engine, readers and consumers first, then manual confirmation and payment guards in a second integration PR. Retain the single D-REN27 release. | Reviewing calculation and payment writes in one PR |
+| D-REN100 | 2026-12-31 · Keep the ledger-only purchase when opening inventory lacks a baseline. A trailing adjustment still disqualifies an unobserved cycle, including a reset from zero to zero. | Inferring unexplained purchases or ignoring a trailing adjustment |
+| D-REN101 | 2026-12-31 · Approve secondary copy in [REN1 § 4.7](ren1.md#47-secondary-states), including missing euro amounts and uncertain order in the method note. | Leaving copy provisional or adding another first-screen warning |
 
 ## 4. Calculation rules and proposed technical design (ATE)
 

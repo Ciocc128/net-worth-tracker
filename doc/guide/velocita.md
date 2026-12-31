@@ -71,7 +71,8 @@ stati verificati nell'analizzatore: il dubbio sul tree-shaking di `radix-ui` res
 
 **2026-12-31, REN1 PR 1, Mac**. On the integration base `84f2ab2e` and the local implementation,
 `/dashboard/performance` grew from 698.2 to 703.1 KB gzip for interval reconciliation, daily reads
-and estimate and FX notices. Ceiling 699 → 704 KB, owner confirmation outstanding.
+and estimate and FX notices. The review fixes measured 703.5 KB. Ceiling 699 → 704 KB,
+approved by the owner on 2026-12-31.
 The three existing overruns are unchanged on both builds. Dashboard 653.5, Allocazione 734.2,
 Cashflow 871.0 KB gzip. Their ceilings stay unchanged.
 

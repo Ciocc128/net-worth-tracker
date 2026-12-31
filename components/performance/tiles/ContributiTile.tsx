@@ -18,7 +18,7 @@ interface ContributiTileProps {
   /** Months measured in the period, for the coverage of each channel. */
   numberOfMonths: number;
   estimatedMonths?: number;
-  evidence?: Pick<import('@/types/performance').PerformanceMetrics, 'unknownAsset' | 'unknownCurrency' | 'unlinkedTrade' | 'incompletePayerHistory'>;
+  evidence?: Pick<import('@/types/performance').PerformanceMetrics, 'unknownAsset' | 'unknownCurrency' | 'unlinkedTrade' | 'uncertainTiming' | 'incompletePayerHistory'>;
   /** Real buys and sells from the trade ledger in the period, opening positions excluded; null while the ledger is not migrated. */
   invested: { investedEur: number; divestedEur: number; netInvestedEur: number } | null;
   netCashFlow: number;
@@ -178,6 +178,7 @@ export function ContributiTile({
         {evidence?.incompletePayerHistory && <span className="block">Manca lo storico iniziale di uno strumento che ha pagato dividendi o cedole.</span>}
         {evidence?.unknownAsset && <span className="block">Per uno strumento senza scheda sono state incluse le operazioni rimaste nel registro.</span>}
         {evidence?.unknownCurrency && <span className="block">Per alcune quantità manca la valuta di origine. Il valore in euro viene dallo snapshot.</span>}
+        {evidence?.uncertainTiming && <span className="block">Acquisto e incasso sono dello stesso giorno. Senza un ordine certo conta solo il possesso già documentato.</span>}
         {evidence?.unlinkedTrade && <span className="block">Per le operazioni senza conto collegato non è possibile verificare come si è mosso il saldo.</span>}
         <span className="block">
           TWR, ROI, CAGR e IRR tolgono dal risultato il denaro entrato o uscito dalla base misurata: è la cifra in alto, e le righe sotto sono i canali che la compongono.

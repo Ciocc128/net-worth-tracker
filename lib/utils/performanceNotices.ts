@@ -10,8 +10,8 @@ export function estimateNotice(count: number | undefined, total: number): string
 
 export function fxNotice(warnings: PerformanceMetrics['unverifiedFx']): string | null {
   if (!warnings?.length) return null;
-  const names = new Set(warnings.map(w => w.name));
-  if (names.size > 1) return `Cambio non verificato per ${names.size} strumenti: il valore in euro coincide con il prezzo in valuta estera.`;
+  const instruments = new Set(warnings.map(w => w.assetId));
+  if (instruments.size > 1) return `Cambio non verificato per ${instruments.size} strumenti: il valore in euro coincide con il prezzo in valuta estera.`;
   const { month, name, currency } = warnings[warnings.length - 1];
   const label = MONTH_NAMES[Number(month.slice(5)) - 1].toLowerCase();
   const unit = currency === 'USD' ? 'dollari' : currency === 'GBp' ? 'sterline' : currency;

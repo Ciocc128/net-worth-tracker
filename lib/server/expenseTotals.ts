@@ -66,6 +66,22 @@ const EXPENSES = 'expenses';
 
 export { expenseFromDoc };
 
+/** A transfer outside the list identifies the source of a fund credit. Never add it to the window's cash movements. */
+export async function readNamedTransfers(ownerId: string, ids: string[], rows: Expense[], now: Date, tx?: Transaction): Promise<Expense[]> {
+  const present = new Set(rows.map(row => row.id));
+  const missing = [...new Set(ids)].filter(id => id && !id.includes('/') && !present.has(id));
+  const docs = await Promise.all(missing.map(id => {
+    const ref = adminDb.collection(EXPENSES).doc(id);
+    return tx ? tx.get(ref) : ref.get();
+  }));
+  return docs.flatMap(doc => {
+    const data = doc.data();
+    return data?.userId === ownerId && data.type === 'transfer' && data.date &&
+      monthIndex(italyMonthOf(toDate(data.date))) < monthIndex(italyMonthOf(now))
+      ? [expenseFromDoc(doc.id, data)] : [];
+  });
+}
+
 /** A stored year document as the pure layer reads it: the shared parser, re-exported for the tests. */
 export { expenseTotalsYearFromData };
 
