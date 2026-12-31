@@ -78,13 +78,15 @@ describe('calculateRollingPeriods — finestra', () => {
     const [window] = await rolling(flat);
 
     // Valutazione di partenza: gen 2025 → primo mese misurato feb 2025, ultimo gen 2026.
-    expect(window.periodStartDate).toEqual(new Date(2025, 1, 1));
-    expect(window.periodEndDate).toEqual(new Date(2026, 0, 31, 23, 59, 59, 999));
+    expect(window.periodStartDate).toEqual(new Date('2025-01-31T23:00:00Z'));
+    expect(window.periodEndDate).toEqual(new Date('2026-01-31T22:59:59.999Z'));
 
-    const months =
-      (window.periodEndDate.getFullYear() - window.periodStartDate.getFullYear()) * 12 +
-      (window.periodEndDate.getMonth() - window.periodStartDate.getMonth()) +
-      1;
+    const italy = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'numeric', timeZone: 'Europe/Rome' });
+    const index = (date: Date) => {
+      const [month, year] = italy.format(date).split('/').map(Number);
+      return year * 12 + month;
+    };
+    const months = index(window.periodEndDate) - index(window.periodStartDate) + 1;
     expect(months).toBe(WINDOW);
   });
 });
@@ -166,7 +168,7 @@ describe('calculateRollingPeriods — annualizzazione', () => {
     const values = Array.from({ length: 37 }, (_, k) => 100000 * Math.pow(1.01, k));
     const [window] = await rolling(series(2023, 1, values), [], 36);
 
-    expect(window.periodStartDate).toEqual(new Date(2023, 1, 1));
+    expect(window.periodStartDate).toEqual(new Date('2023-01-31T23:00:00Z'));
     expect(window.cagr).toBeCloseTo((Math.pow(1.01, 12) - 1) * 100, 6);
   });
 });

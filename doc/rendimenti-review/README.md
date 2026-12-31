@@ -201,6 +201,25 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 | D-REN89 | The fixed rate of Rendimenti is a new setting. A rate already typed stays with Allocazione and is not copied. | Copying it, which would keep a single rate for the whole history |
 | D-REN90 | The rate of a period compounds the hurdles of all its calendar months. If one is missing there is no figure. Portfolio and rate are compared on cumulative figures between the same valuations, and annualized over the same duration. | The mean of the available months. Comparing annual figures, which can reverse the answer in a partial month |
 
+### 3.10 REN1 decisions
+
+2026-12-30 · The owner confirmed all nine decisions. [REN1 § 8.1](ren1.md#81-adopted-decisions)
+records the full rules, alternatives and reasons. The owner subsequently authorized the first implementation stage.
+
+| ID | Decision | Alternative set aside |
+| --- | --- | --- |
+| D-REN91 | Classify REN1 including REN2 as Critico e diffuso. | Treating it as a local arithmetic fix |
+| D-REN92 | Choose M or C once per valuation pair. Always label legacy subset C as an estimate. | Mixing measured months with savings or inferring funding from income |
+| D-REN93 | Replay entry units. Require payer observation only with usable opening detail. Keep deleted IDs under the existing scope default with a warning. | Looking only at endpoints or counting unobserved positions |
+| D-REN94 | Derive the unit from snapshot total and quantity. Value cash unit changes at the reference unit. Warn on uncertain FX. | Repricing flows independently or treating FX gains as capital |
+| D-REN95 | Use signed applied legs, separate account residuals, one fund destination and the existing daily reader. | Netting before checking timing or routinely reading full months for fees |
+| D-REN96 | Link one or more receipts to one manual income in a separate field per dividend. Persist distinct answers per pair, guard all payments transactionally and reflect running money changes at recapture. | Automatic matching, a separate collection or reusing `expenseId` |
+| D-REN97 | Use one interval result, a compatible monthly view and versioned readers. Bypass cache when evidence cannot be verified. | Parallel formulas and stale monthly keys |
+| D-REN98 | Keep ambiguous figures visible with warnings and label legacy subset estimates. Follow the [approved sketches](ren1.md#41-rendimenti--option-a-under-the-verdict) in REN1 §§ 4.1–4.6, including option A under the verdict. | Hiding the reasons behind a tap (option B) |
+| D-REN99 | Deliver the engine, readers and consumers first, then manual confirmation and payment guards in a second integration PR. Retain the single D-REN27 release. | Reviewing calculation and payment writes in one PR |
+| D-REN100 | 2026-12-31 · Keep the ledger-only purchase when opening inventory lacks a baseline. A trailing adjustment still disqualifies an unobserved cycle, including a reset from zero to zero. | Inferring unexplained purchases or ignoring a trailing adjustment |
+| D-REN101 | 2026-12-31 · Approve secondary copy in [REN1 § 4.7](ren1.md#47-secondary-states), including missing euro amounts and uncertain order in the method note. | Leaving copy provisional or adding another first-screen warning |
+
 ## 4. Calculation rules and proposed technical design (ATE)
 
 ### 4.1 Valuation, scope and flows

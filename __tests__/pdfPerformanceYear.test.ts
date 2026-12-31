@@ -17,7 +17,7 @@ const io = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/firebase/config', () => ({ auth: { currentUser: null }, db: {} }));
 vi.mock('@/lib/services/performanceReadingClient', () => ({
-  readPerformanceFlows: async () => ({ fingerprint: 'v1', rows: io.rows, capture: io.capture }),
+  readPerformanceFlows: vi.fn(async () => ({ fingerprint: 'v1', rows: io.rows, capture: io.capture })),
 }));
 vi.mock('@/lib/services/assetAllocationService', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -374,4 +374,24 @@ describe('sumDistributions', () => {
     expect(sumDistributions(rows, context, DIV, ...window)).toEqual({ gross: 0, net: 0 });
     expect(buildReturnFlowAdjustments(rows, context, DIV, ...window).size).toBe(0);
   });
+});
+
+it('REN1 — the annual PDF and closed email use the same gap and estimate label', async () => {
+  const { readPerformanceFlows } = await import('@/lib/services/performanceReadingClient');
+  vi.mocked(readPerformanceFlows).mockClear();
+  const { resolveEmailPeriodReturn } = await import('@/lib/utils/emailPortfolio');
+  io.rows = [row('income', noon(2025, 1, 10), 'income', 200, { linkedCashAssetId: 'conto' })];
+  const close = snap(2025, 3, [['conto', 1200]]);
+  const assets = [CONTO, CASA];
+  const detailed = await exportYear([snap(2024, 12, [['conto', 1000]]), close], 2025, assets);
+  // One deposit of 200 explains all of 1200 − 1000. Three measured months, one link at 0%.
+  expect(readPerformanceFlows).toHaveBeenCalledTimes(1);
+  expect(detailed.metrics).toMatchObject({ measuredFlowMonths: 3, estimatedMonths: 0, timeWeightedReturn: 0 });
+  expect(resolveEmailPeriodReturn(detailed.metrics, 'Base')).toMatchObject({ value: 0 });
+  const legacy = await exportYear([snap(2024, 12, 1000), close], 2025, assets);
+  expect(readPerformanceFlows).toHaveBeenCalledTimes(2);
+  // Removing December detail switches all three months to the same 200 of savings.
+  const text = 'Tutto il periodo è una stima dal Cashflow: manca il dettaglio per strumento.';
+  expect(printed(legacy)['Time-weighted return']).toContain(text);
+  expect(resolveEmailPeriodReturn(legacy.metrics, 'Base')).toMatchObject({ value: 0, estimate: text });
 });

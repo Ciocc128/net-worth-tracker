@@ -142,6 +142,8 @@ import { useAssetLedgerMeta } from '@/lib/hooks/useAssetTransactions';
 import { computeInvestedCapital, aggregateRealizedByYear } from '@/lib/utils/assetTransactionUtils';
 import { italyMonthEnd, monthIndex } from '@/lib/utils/expenseTotals';
 import { getItalyMonthYear } from '@/lib/utils/dateHelpers';
+import { estimateNotice, fxNotice } from '@/lib/utils/performanceNotices';
+import { payerInsideBase } from '@/lib/utils/returnFlows';
 import { MONTH_NAMES_SHORT } from '@/lib/utils/period';
 import { CustomDateRangeDialog } from '@/components/performance/CustomDateRangeDialog';
 import type { AIAnalysisDialogProps } from '@/components/performance/AIAnalysisDialog';
@@ -523,9 +525,11 @@ export default function PerformancePage() {
       excludedAssetIds: base.excludedAssetIds,
       pension: { fundIds: base.pensionFundIds, entryMonth: base.pensionEntryMonth, contributions: pensionContributions },
       assets,
-      dividendsByAsset: sumDividendsByAsset(dividends, metrics.startDate, italyMonthEnd(metrics.endMonth)),
+      dividendsByAsset: sumDividendsByAsset(dividends.filter(d => payerInsideBase({
+        boundary: base.boundary, excludedAssetIds: base.excludedAssetIds, trades: measuredTrades, dividends,
+      }, d)), metrics.startDate, italyMonthEnd(metrics.endMonth)),
     });
-  }, [metrics, base, periodSnapshots, pensionContributions, assets, dividends]);
+  }, [metrics, base, periodSnapshots, pensionContributions, assets, dividends, measuredTrades]);
 
   // The ledger's real buys and sells, on the SAME period bounds as the page — a term of comparison
   // on the Contributi tile, never its answer (opening positions are not purchases).
@@ -787,9 +791,9 @@ export default function PerformancePage() {
         <div className="flex items-start justify-between gap-6 pt-1">
           <PageVerdict
             verdict={{
-              headline: 'Servono almeno due snapshot mensili per misurare un rendimento.',
+              headline: metrics?.missingMoney ? 'Manca un importo in euro per calcolare il rendimento.' : 'Servono almeno due snapshot mensili per misurare un rendimento.',
               tone: 'neutral',
-              sentence: [
+              sentence: metrics?.missingMoney ? [{ text: 'Controlla i valori degli strumenti e i movimenti in valuta, oppure scegli un altro periodo.' }] : [
                 { text: metrics?.errorMessage ? `${metrics.errorMessage}. ` : '' },
                 { text: 'Ogni snapshot è una fotografia di fine mese del portafoglio; il primo è la valutazione di partenza, dal secondo in poi c’è un mese misurato. Crea uno snapshot dalla Panoramica, o cambia periodo.' },
               ],
@@ -830,9 +834,18 @@ export default function PerformancePage() {
   // does not match Storico, and the answer is that they measure different capitals. The verdict's
   // `scope` (The Binding-Clause Rule): after the strip on a phone, under the paragraph at 1440, never behind a
   // tap — without it «+2,1%» reads as the return of the whole net worth.
+  const notices = [estimateNotice(metrics.estimatedMonths, metrics.numberOfMonths), fxNotice(metrics.unverifiedFx)];
+  const compact = notices.some(Boolean);
   const scope = (
-    <div className="space-y-2">
+    <div className={cn('space-y-2', compact && 'max-tablet:space-y-1 max-tablet:[&>p]:leading-4')}>
       {withheldLine}
+      {notices.map(text => {
+        if (!text) return null;
+        const split = text.lastIndexOf(':') + 1;
+        return <p key={text} className="max-w-[920px] text-[12px] leading-[1.5] text-muted-foreground">
+          <strong className="font-semibold text-foreground">{text.slice(0, split)}</strong>{text.slice(split)}
+        </p>;
+      })}
       <p className="max-w-[920px] text-[12px] leading-[1.5] text-muted-foreground">
         {describeMeasurementBase(base ?? DEFAULT_BASE)}{' '}
         <Link href="/dashboard/settings" className="underline hover:no-underline">
@@ -907,6 +920,7 @@ export default function PerformancePage() {
             series={growthSeries}
             baseMonthLabel={baseMonthLabel}
             benchmarkCurrency={benchmarkCurrency}
+            compact={compact}
             liftedFigures={liftedFigures}
           />
         </div>
@@ -956,6 +970,8 @@ export default function PerformancePage() {
               pensionEntry: { flow: metrics.pensionEntryFlow, month: base?.pensionEntryMonth ?? null },
             })}
             capital={capitalEntered}
+            estimatedMonths={metrics.estimatedMonths}
+            evidence={metrics}
             numberOfMonths={metrics.numberOfMonths}
             invested={investedCapital}
             netCashFlow={metrics.netCashFlow}
@@ -1091,7 +1107,7 @@ export default function PerformancePage() {
           verdict={verdict}
           timePeriod={selectedPeriod}
           userId={ownerId}
-          reportKey={[ownerId, selectedPeriod, metrics.startDate.getTime(), metrics.endDate.getTime(), loaded.captureKey].join('|')}
+          reportKey={[ownerId, selectedPeriod, metrics.startDate.getTime(), metrics.endDate.getTime(), loaded.captureKey, JSON.stringify(metrics)].join('|')}
           takeRequest={takeAiRequest}
           triggerOrigin={aiDialogOrigin}
           returnFocusTo={aiOpenerRef}

@@ -385,6 +385,11 @@ test('a refused report says so, with «Rigenera» beside it even when no text wa
   ];
   let calls = 0;
   await page.route('**/api/ai/analyze-performance', (route) => {
+    const payload = route.request().postDataJSON().metrics;
+    // The ETF grows from 10,000 to 10,560 at constant units. F = 0 and G = 560.
+    expect(payload).toMatchObject({ externalCapital: 0, investmentGain: 560, estimatedMonths: 0 });
+    expect(payload).not.toHaveProperty('cashFlows');
+    expect(payload).not.toHaveProperty('unverifiedFx');
     const body = answers[Math.min(calls, answers.length - 1)];
     calls += 1;
     return route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body });
@@ -542,5 +547,47 @@ test('Rendimenti restores its Italian monthly cash flows from IndexedDB in UTC a
   } finally {
     await rome.close();
     await setPensionToggle(false);
+  }
+});
+
+test('REN1 keeps the estimate and exchange-rate warning visible at 390 and 1440', async ({ page }) => {
+  seedPerformanceScenario();
+  const patch = async (path: string, field: string, value: FirestoreValue) => {
+    const response = await fetch(`${FIRESTORE}/${path}?updateMask.fieldPaths=${field}`, {
+      method: 'PATCH', headers: OWNER_HEADERS, body: JSON.stringify({ fields: { [field]: value } }),
+    });
+    expect(response.ok).toBe(true);
+  };
+  try {
+    await setPensionToggle(false);
+    // Missing May detail makes June an estimate. August has one more unit whose EUR
+    // value is exactly its USD quote. The other two months remain measured.
+    await patch(`monthly-snapshots/${UID}-2026-5`, 'byAsset', { arrayValue: { values: [] } });
+    await patch('assets/e2e-degraded-perf-etf', 'currency', { stringValue: 'USD' });
+    const august = `monthly-snapshots/${UID}-2026-8`;
+    const rows = (await readDoc(august))!.byAsset;
+    const etf = rows.arrayValue!.values![0].mapValue!.fields!;
+    const quantity = numberOf(etf.quantity) + 1;
+    etf.quantity = { doubleValue: quantity };
+    etf.totalValue = { doubleValue: quantity * numberOf(etf.price) };
+    await patch(august, 'byAsset', rows);
+    await page.goto('/dashboard/performance');
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(page.getByText('1 mese su 3 è una stima dal Cashflow:', { exact: true }).locator('visible=true')).toBeVisible();
+      await expect(page.getByText('Cambio di agosto non verificato per ETF Mondo E2E:', { exact: true }).locator('visible=true')).toBeVisible();
+      expect(await page.locator('main').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      // Both warnings stay readable before scrolling. Only the phone compresses the lead tile.
+      const lead = page.getByRole('region', { name: 'Rendimento', exact: true });
+      await expect(lead).toHaveCSS('padding-top', width === 390 ? '12px' : '20px');
+      await expect(page.getByText('Cambio di agosto non verificato per ETF Mondo E2E:', { exact: true }).locator('visible=true')).toBeInViewport({ ratio: 1 });
+    }
+    await expect(contributi(page)).toContainText('entrati nella base · in parte stimati');
+    await expect.poll(async () => {
+      const cache = await readDoc(`performance-cache/${UID}`);
+      return numberOf(cache?.data?.mapValue?.fields?.ytd?.mapValue?.fields?.estimatedMonths);
+    }).toBe(1);
+  } finally {
+    seedPerformanceScenario();
   }
 });

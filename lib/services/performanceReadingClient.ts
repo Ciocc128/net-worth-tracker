@@ -10,7 +10,7 @@ import { collection, getDocsFromServer, orderBy, query, Timestamp, where } from 
 import { db } from '@/lib/firebase/config';
 import { expenseFromData } from '@/lib/services/expenseTotalsClient';
 import { authenticatedFetch } from '@/lib/utils/authFetch';
-import { fromPerformanceExpenseWire, type PerformanceExpensesAnswer } from '@/lib/utils/performanceExpenses';
+import { PERFORMANCE_WIRE_VERSION, fromPerformanceExpenseWire, type PerformanceExpensesAnswer } from '@/lib/utils/performanceExpenses';
 import { unreachableCapture, type RunningMonthCapture } from '@/lib/utils/runningMonth';
 import type { Expense } from '@/types/expenses';
 
@@ -41,6 +41,7 @@ export async function fetchPerformanceReading(ownerId: string): Promise<Performa
 export interface PerformanceFlows extends PerformanceReading {
   /** The live rows: `measuredExpenses` takes the running month out and puts the copy's in. */
   rows: Expense[];
+  transfers?: Expense[];
 }
 
 /**
@@ -54,13 +55,13 @@ export interface PerformanceFlows extends PerformanceReading {
  */
 export async function readPerformanceFlows(
   ownerId: string,
-  options: { from?: Date | null; dividendCategoryId?: string } = {},
+  options: { from?: Date | null; dividendCategoryId?: string; transferIds?: string[] } = {},
 ): Promise<PerformanceFlows> {
   const from = options.from ?? undefined;
   try {
-    const answer = await askPerformanceExpenses({ ownerId, mode: 'flows', from, dividendCategoryId: options.dividendCategoryId || undefined });
-    if (!answer.rows) throw new Error('Performance expenses not read: no rows in the answer');
-    return { fingerprint: answer.fingerprint, capture: answer.capture, rows: answer.rows.map(fromPerformanceExpenseWire) };
+    const answer = await askPerformanceExpenses({ ownerId, mode: 'flows', from, transferIds: options.transferIds, dividendCategoryId: options.dividendCategoryId || undefined });
+    if (answer.version !== PERFORMANCE_WIRE_VERSION || !answer.rows) throw new Error('Performance expenses not read: no rows in the answer');
+    return { fingerprint: answer.fingerprint, capture: answer.capture, rows: answer.rows.map(fromPerformanceExpenseWire), transfers: answer.transfers?.map(fromPerformanceExpenseWire) };
   } catch (error) {
     console.warn('[expenseTotals] performance expenses read from the rows', error);
     const mine = where('userId', '==', ownerId);
@@ -69,6 +70,10 @@ export async function readPerformanceFlows(
     const snap = await getDocsFromServer(
       from ? query(rows, mine, where('date', '>=', Timestamp.fromDate(from)), newestFirst) : query(rows, mine, newestFirst),
     );
-    return { fingerprint: null, capture: unreachableCapture(new Date()), rows: snap.docs.map((doc) => expenseFromData(doc.id, doc.data())) };
+    return { fingerprint: null, capture: unreachableCapture(new Date()), rows: snap.docs.map((doc) => {
+      const data = doc.data();
+      if (!data.date?.toDate?.()) throw new Error('Missing expense date');
+      return expenseFromData(doc.id, data);
+    }) };
   }
 }

@@ -1067,7 +1067,7 @@ describe('getCashFlowsFromExpenses', () => {
     const start = new Date(2025, 0, 1)
     const end = new Date(2025, 1, 28)
     const result = getCashFlowsFromExpenses(expenses, start, end, 'div-cat')
-    const febEntry = result.find(cf => cf.date.getMonth() === 1) // February
+    const febEntry = result.find(cf => cf.month === '2025-02') // February
     expect(febEntry).not.toBeUndefined()
     // The 4000 Feb income should be treated as dividend (not regular income)
     expect(febEntry!.dividendIncome).toBe(4000)
@@ -1078,8 +1078,8 @@ describe('getCashFlowsFromExpenses', () => {
     const start = new Date(2025, 0, 1)
     const end = new Date(2025, 1, 28)
     const result = getCashFlowsFromExpenses(expenses, start, end, 'div-cat')
-    const janEntry = result.find(cf => cf.date.getMonth() === 0) // January
-    const febEntry = result.find(cf => cf.date.getMonth() === 1) // February
+    const janEntry = result.find(cf => cf.month === '2025-01') // January
+    const febEntry = result.find(cf => cf.month === '2025-02') // February
     // Jan: netCashFlow = 3000 - 800 = 2200
     expect(janEntry!.netCashFlow).toBe(2200)
     // Feb: dividend of 4000 excluded from netCashFlow, expense -200 → netCashFlow = 0 - 200 = -200
@@ -1115,8 +1115,8 @@ describe('buildCacheKey', () => {
     // l'utente continua a leggere numeri pre-fix per 6 ore. Il test è qui perché il bump è manuale
     // e va ricordato — se questa asserzione fallisce dopo un cambio di matematica, è corretto
     // aggiornarla; se fallisce senza, qualcuno ha rotto il prefisso.
-    expect(buildCacheKey(baseline).startsWith('v13-')).toBe(true)
-    expect(buildCacheKey({ ...baseline, snapshots: [] }).startsWith('v13-')).toBe(true)
+    expect(buildCacheKey(baseline).startsWith('v15-fork-')).toBe(true)
+    expect(buildCacheKey({ ...baseline, snapshots: [] }).startsWith('v15-fork-')).toBe(true)
   })
 
   it('ignores the order snapshots arrive in', () => {

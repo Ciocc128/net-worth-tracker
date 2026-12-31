@@ -17,6 +17,8 @@ interface ContributiTileProps {
   capital: CapitalEnteredSummary;
   /** Months measured in the period, for the coverage of each channel. */
   numberOfMonths: number;
+  estimatedMonths?: number;
+  evidence?: Pick<import('@/types/performance').PerformanceMetrics, 'unknownAsset' | 'unknownCurrency' | 'unlinkedTrade' | 'uncertainTiming' | 'incompletePayerHistory'>;
   /** Real buys and sells from the trade ledger in the period, opening positions excluded; null while the ledger is not migrated. */
   invested: { investedEur: number; divestedEur: number; netInvestedEur: number } | null;
   netCashFlow: number;
@@ -73,6 +75,8 @@ export function ContributiTile({
   reading,
   capital,
   numberOfMonths,
+  estimatedMonths = 0,
+  evidence,
   invested,
   netCashFlow,
   totalIncome,
@@ -103,7 +107,7 @@ export function ContributiTile({
         <Row
           key={channel.key}
           label="Risparmio del cashflow"
-          caption={channel.months >= numberOfMonths ? 'entrate meno uscite' : <>nei <Mono>{months(channel.months)}</Mono> senza dettaglio per strumento</>}
+          caption={estimatedMonths ? <>stima: <Mono>{months(estimatedMonths)}</Mono> senza dettaglio per strumento</> : channel.months >= numberOfMonths ? 'entrate meno uscite' : <>nei <Mono>{months(channel.months)}</Mono> senza dettaglio per strumento</>}
           amount={channel.amount}
         />
       );
@@ -137,7 +141,7 @@ export function ContributiTile({
   return (
     <Tile eyebrow="Contributi" aside="nel periodo" collapse={collapse} asideWhenClosed={asideWhenClosed} reading={reading} className={className}>
       <p className={cn(KPI_VALUE_CLASS, 'mt-4 text-foreground')}>{signedEuro(capital.total)}</p>
-      <p className="mt-1.5 text-[11px] text-muted-foreground">entrati nella base misurata</p>
+      <p className="mt-1.5 text-[11px] text-muted-foreground">{estimatedMonths ? 'entrati nella base · in parte stimati' : 'entrati nella base misurata'}</p>
 
       {capital.channels.length > 1 && <div className="mt-3 flex flex-col divide-y divide-border">{capital.channels.map(channelRow)}</div>}
 
@@ -171,6 +175,11 @@ export function ContributiTile({
       {/* No summary: «entrati nella base misurata» under the figure already says what it is, and a
           three-column tile has no room for a sentence and the trigger on ONE line. */}
       <TileMethodNote subject="Contributi">
+        {evidence?.incompletePayerHistory && <span className="block">Manca lo storico iniziale di uno strumento che ha pagato dividendi o cedole.</span>}
+        {evidence?.unknownAsset && <span className="block">Per uno strumento senza scheda sono state incluse le operazioni rimaste nel registro.</span>}
+        {evidence?.unknownCurrency && <span className="block">Per alcune quantità manca la valuta di origine. Il valore in euro viene dallo snapshot.</span>}
+        {evidence?.uncertainTiming && <span className="block">Acquisto e incasso sono dello stesso giorno. Senza un ordine certo conta solo il possesso già documentato.</span>}
+        {evidence?.unlinkedTrade && <span className="block">Per le operazioni senza conto collegato non è possibile verificare come si è mosso il saldo.</span>}
         <span className="block">
           TWR, ROI, CAGR e IRR tolgono dal risultato il denaro entrato o uscito dalla base misurata: è la cifra in alto, e le righe sotto sono i canali che la compongono.
         </span>

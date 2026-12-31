@@ -1,216 +1,249 @@
-/**
- * portfolioFlows — the capital that crosses the boundary of the Rendimenti base, MEASURED.
- *
- * THE DEFECT THIS MODULE CLOSES (issue/PR #319, reimplemented on 2026-09-07)
- * `getCashFlowsFromExpenses` answers «how much money entered the NET WORTH from outside»: income
- * minus spending, transfers skipped by construction (they are net-zero on the whole). That is the
- * right answer while the base IS the whole net worth. It is the wrong one as soon as the base is a
- * subset: with the cash accounts out of it («Liquidità fuori dalla base»), buying an ETF with the
- * money of an account is capital ENTERING the base — a transfer, precisely what that function
- * cannot see — and every purchase reads as return (35.208 € of buys against 659 € of neutralised
- * flows on one real account, February → August 2026: the page doubled the return).
- *
- * THE RULE: THE FLOWS FOLLOW THE BASE
- * Base = the whole net worth → the flows stay the cashflow's: only outside money moves the capital.
- * Base = a subset → for every month whose two snapshots both carry `byAsset`, the flow is measured
- * on the instruments INSIDE the base, one instrument at a time, from the best source available:
- *   - the trade ledger, from the month of the instrument's first recorded trade on and once the
- *     base has seen the instrument (§ THE ENTRY MONTH): dated to the OPERATION (a snapshot is
- *     dated to the observation — 722 units bought on the 20th sit in the ledger this month and
- *     in the snapshot the next), buys plus fees in, sells minus fees out. A covered instrument
- *     with no trade in a month contributes 0: no trade = no flow, an information, not a gap to
- *     fill from the quantities;
- *   - the quantity change of the `byAsset` breakdown otherwise, `(q₁ − q₀) × p₁`: a quantity that
- *     grew is capital that came in, one that shrank is capital that left, and the price plays no
- *     part — which is exactly the flow a TWR wants at its numerator. A cash account is an
- *     instrument like any other here: its quantity IS its balance, and a balance change is money
- *     that moved (a deposit in, an expense out). A purchase paid from an account inside the base
- *     therefore nets to zero (−balance, +units) by construction.
- * Neither source alone holds up: a ledger knows only what was recorded (it once held the purchase
- * of a new portfolio without the sale of the old one at another broker: −100% that month), and the
- * quantities get the boundary month wrong. Per instrument, they cover each other's blind spot.
- *
- * WHAT THE LEDGER MUST NOT COUNT AS MONEY
- * A migration baseline (`isBaseline`) is an OPENING POSITION dated to the migration day, not a
- * purchase: counted as one it would put the whole portfolio's cost into that month's flow and
- * collapse its return to about −100% on every account migrated from the UI (the blocking defect of
- * the original PR). An `adjustment` is a quantity reset with no cash. Both mark the instrument as
- * COVERED from their month (the ledger is its source from then on) and move no money.
- *
- * THE ENTRY MONTH (2026-09-13, the trade date floor lifted)
- * A trade can be dated before the app ever saw the instrument: a user records today the ENI
- * shares bought in 2024, with their real date. The ledger then covers the instrument from 2024,
- * but no snapshot pair of 2024 holds it (it is not in the union of the two months' positions), so
- * that purchase produces no entry anywhere — and in the month the instrument first appears the
- * ledger would say «no trade = 0», reading the whole position as that month's return. So the
- * ledger speaks for an instrument in a month only if the base had already SEEN it — held in the
- * previous snapshot, or bought in the month itself; otherwise the month is the instrument's
- * ENTRY, and its value at the end-of-month price is the flow, the quantity branch. The history
- * before the app saw it is not measured, which is the honest reading: a TWR cannot attribute two
- * years of a price move to the month the position was typed in. A purchase dated in the month
- * the instrument first appears keeps the ledger's precision (the trade price, fees in).
- *
- * WHEN THE FLOW IS NOT MEASURABLE
- * Both snapshots of a pair must carry `byAsset`; without it there is no way to tell a purchase
- * from the market. That month produces no entry — an absence, not a zero — and `externalFlowOf`
- * falls back to the cashflow's savings for it. A measured month in which nothing moved is `0`, an
- * entry like any other: the two must never be confused, or a history of hand-typed snapshots
- * (no breakdown) would end up with zero flows and every contribution read as return.
- *
- * THE FLOW-OPAQUE INSTRUMENTS
- * For some assets the quantity does not count units but VALUE, and grows with the market as much
- * as with the money paid in: a pension fund keeps its value in `quantity` at price 1
- * (`assertFundValueLivesInQuantity`), a property or a hand-valued fund likewise. On them a
- * quantity change cannot tell a contribution from a return, so they contribute 0 to the quantity
- * branch; the pension funds' money travels on its own channel (`PensionBoundaryFlow`), the others'
- * revaluations stay return, as they always did. A cash account is NOT opaque.
- *
- * DECLARED LIMITS
- *  - quantities are valued at the month's END price, not the trade's: right in units, approximate
- *    in euro (the «end-of-period flow» convention the whole pipeline already assumes);
- *  - a quantity change is not always a trade: a split, a merger, an in-kind transfer or a
- *    reinvested dividend moves units without money and reads as a flow;
- *  - a trade left out of the ledger vanishes for a covered instrument (the ledger is trusted);
- *  - interest credited on a cash account inside the base reads as a deposit, not a return — unless it
- *    is recorded as income in the dividend category: since 2026-11-15 (F08) the measured month's
- *    correction removes every distribution whose payer is inside the base, a dividend or a coupon
- *    credited to an account in the base included (`lib/utils/returnFlows.ts`, `measuredAdjustment`).
- */
-
-import type { MonthlySnapshot } from '@/types/assets';
+/** REN1 § 2. A valuation pair owns all intervening months, even those without trades. */
+import type { Asset, MonthlySnapshot } from '@/types/assets';
 import type { AssetTransaction } from '@/types/assetTransactions';
 import type { PortfolioBoundaryFlow, PortfolioFlowSource } from '@/types/performance';
-import { hasAssetBreakdown } from '@/lib/utils/snapshotAssetBreakdown';
-import { monthKey, monthKeyOf } from '@/lib/utils/cashFlowMap';
+import { hasAssetBreakdown } from './snapshotAssetBreakdown';
+import { monthKeyOf } from './cashFlowMap';
+import { italyMonthLabel, monthIndex, monthFromIndex } from './expenseTotals';
+import { EPSILON, sortTransactionsForReplay } from './assetTransactionUtils';
+import { getItalyDateIso } from './dateHelpers';
+import { toCents } from './cents';
 
-/** The ledger indexed for the flow: euro moved per instrument and month, and each instrument's first covered month. */
+interface Event {
+  trade: AssetTransaction;
+  day: string;
+  month: string;
+  before: number;
+  after: number;
+}
+
 export interface LedgerIndex {
-  /** `assetId|YYYY-MM` → net euro (buys and their fees positive, sells net of fees negative). */
-  flows: Map<string, number>;
-  /** `assetId` → the month of its first trade (baseline and adjustments included): the ledger is its source from there on. */
+  events: Event[];
   coveredFrom: Map<string, string>;
 }
 
-/** The positions of one month inside the base, by `assetId`; a duplicate id is summed, never silently overwritten. */
-function positionsInBase(snapshot: MonthlySnapshot, excludedIds: Set<string>): Map<string, { quantity: number; price: number }> {
-  const out = new Map<string, { quantity: number; price: number }>();
-  for (const entry of snapshot.byAsset) {
-    if (excludedIds.has(entry.assetId)) continue;
-    const previous = out.get(entry.assetId);
-    out.set(entry.assetId, { quantity: (previous?.quantity ?? 0) + entry.quantity, price: entry.price });
-  }
-  return out;
-}
-
-/**
- * Index the ledger for the flow. A baseline and an adjustment cover the instrument from their
- * month but move no money (see the header); a buy adds its fees, a sell subtracts them — the same
- * convention as `computeInvestedCapital`.
- *
- * @param trades - The account's trades, any order
- */
 export function indexLedger(trades: AssetTransaction[]): LedgerIndex {
-  const flows = new Map<string, number>();
   const coveredFrom = new Map<string, string>();
-
-  for (const trade of trades) {
-    const month = monthKeyOf(trade.date);
-    const since = coveredFrom.get(trade.assetId);
-    if (since === undefined || month < since) coveredFrom.set(trade.assetId, month);
-    if (trade.type === 'adjustment' || trade.isBaseline) continue;
-    const fees = trade.fees ?? 0;
-    const amount = trade.type === 'buy' ? trade.quantity * trade.priceEur + fees : -(trade.quantity * trade.priceEur - fees);
-    const key = `${trade.assetId}|${month}`;
-    flows.set(key, (flows.get(key) ?? 0) + amount);
-  }
-
-  return { flows, coveredFrom };
-}
-
-export interface MonthlyPortfolioFlow {
-  amount: number;
-  source: PortfolioFlowSource;
-}
-
-/**
- * The net flow of one month: the capital that entered (+) or left (−) the base between two
- * consecutive snapshots, instrument by instrument, from the ledger where the instrument is covered
- * in that month and from the quantities otherwise (the header's rule).
- *
- * @param previous - The previous month's snapshot (its `byAsset` is required)
- * @param current - The measured month's snapshot (its `byAsset` is required)
- * @param excludedIds - The `assetId`s outside the base
- * @param ledger - From `indexLedger`; absent = quantities only
- * @param opaqueIds - Instruments whose quantity is a value (pension funds, properties): no quantity branch on them
- */
-export function computeMonthlyPortfolioFlow(
-  previous: MonthlySnapshot,
-  current: MonthlySnapshot,
-  excludedIds: Set<string>,
-  ledger?: LedgerIndex,
-  opaqueIds: Set<string> = new Set()
-): MonthlyPortfolioFlow {
-  const before = positionsInBase(previous, excludedIds);
-  const after = positionsInBase(current, excludedIds);
-  const month = monthKey(current.year, current.month);
-
-  let amount = 0;
-  let fromLedger = false;
-  let fromQuantities = false;
-  for (const assetId of new Set([...before.keys(), ...after.keys()])) {
-    const coveredFrom = ledger?.coveredFrom.get(assetId);
-    const ledgerKey = `${assetId}|${month}`;
-    // The ledger speaks for an instrument only once the base has SEEN it: held at the start of the
-    // month, or bought inside it. An instrument the snapshots meet for the first time with no
-    // trade this month (a purchase recorded with its real, older date) enters at its value —
-    // the quantity branch — because the ledger's "no trade = no flow" would read that whole
-    // value as this month's return (§ THE ENTRY MONTH).
-    const seenByTheBase = before.has(assetId) || ledger?.flows.has(ledgerKey) === true;
-    if (coveredFrom !== undefined && month >= coveredFrom && seenByTheBase) {
-      fromLedger = true;
-      amount += ledger!.flows.get(ledgerKey) ?? 0;
+  const units = new Map<string, number>();
+  const events: Event[] = [];
+  const seen = new Map<string, AssetTransaction>();
+  for (const trade of sortTransactionsForReplay(trades)) {
+    const { assetId, quantity } = trade;
+    const key = JSON.stringify([trade.userId, trade.id]);
+    if (trade.id && seen.has(key)) {
+      if (JSON.stringify(seen.get(key)) !== JSON.stringify(trade)) throw new Error('Conflicting versions of a trade');
       continue;
     }
-    if (opaqueIds.has(assetId)) continue;
-    const from = before.get(assetId);
-    const to = after.get(assetId);
-    const deltaQuantity = (to?.quantity ?? 0) - (from?.quantity ?? 0);
-    if (deltaQuantity === 0) continue;
-    fromQuantities = true;
-    // A position closed in the month has no price this month: value it at the last known one.
-    amount += deltaQuantity * (to?.price ?? from?.price ?? 0);
+    seen.set(key, trade);
+    const before = units.get(assetId) ?? 0;
+    // Replay quantities only. Imported partial histories may start with a sale.
+    const after = trade.type === 'adjustment' || trade.isBaseline ? quantity
+      : before + (trade.type === 'buy' ? quantity : -quantity);
+    units.set(assetId, after);
+    const month = monthKeyOf(trade.date);
+    if (!coveredFrom.has(assetId)) coveredFrom.set(assetId, month);
+    events.push({ trade, before, after, month, day: getItalyDateIso(trade.date) });
   }
-  const source: PortfolioFlowSource = fromLedger && fromQuantities ? 'mixed' : fromLedger ? 'ledger' : 'quantities';
-  return { amount, source };
+  return { coveredFrom, events };
 }
 
-/**
- * The measured boundary flows of an account: one entry per MEASURABLE month (both snapshots with a
- * breakdown), zeros included, dated to the month's key; a month with no entry is not measurable.
- *
- * @param snapshots - The account's snapshots, any order (never mutated)
- * @param excludedAssetIds - The `assetId`s outside the base
- * @param trades - The trade ledger; absent or empty = quantities only
- * @param opaqueAssetIds - Instruments whose quantity is a value (see the header)
- */
-export function buildPortfolioBoundaryFlows(
-  snapshots: MonthlySnapshot[],
-  excludedAssetIds: string[],
-  trades: AssetTransaction[] = [],
-  opaqueAssetIds: string[] = []
-): PortfolioBoundaryFlow[] {
-  const excludedIds = new Set(excludedAssetIds);
-  const opaqueIds = new Set(opaqueAssetIds);
-  const ledger = trades.length > 0 ? indexLedger(trades) : undefined;
-  const ordered = [...snapshots].sort((a, b) => (a.year !== b.year ? a.year - b.year : a.month - b.month));
+interface Position { units: number; total: number; native: number }
 
-  const flows: PortfolioBoundaryFlow[] = [];
-  for (let i = 1; i < ordered.length; i += 1) {
-    const previous = ordered[i - 1];
-    const current = ordered[i];
-    if (!hasAssetBreakdown(previous) || !hasAssetBreakdown(current)) continue;
-    const { amount, source } = computeMonthlyPortfolioFlow(previous, current, excludedIds, ledger, opaqueIds);
-    flows.push({ month: monthKey(current.year, current.month), amount, source });
+function positions(snapshot: MonthlySnapshot) {
+  const result = new Map<string, Position>();
+  for (const row of snapshot.byAsset ?? []) {
+    const current = result.get(row.assetId) ?? { units: 0, total: 0, native: 0 };
+    current.units += Number.isFinite(row.quantity) ? row.quantity : NaN;
+    current.total += Number.isFinite(row.totalValue) ? row.totalValue : NaN;
+    current.native += row.quantity * row.price;
+    result.set(row.assetId, current);
   }
-  return flows;
+  return result;
+}
+
+export function snapshotUnitEur(position: Position | undefined): number | null {
+  if (!position || !Number.isFinite(position.units) || !position.units) return null;
+  const unit = position.total / position.units;
+  return Number.isFinite(unit) ? unit : null;
+}
+
+function completeCycle(events: Event[]) {
+  // Unobserved does not imply empty. A round trip on an existing holding is not a zero-to-zero cycle.
+  if (!events.length || !Number.isFinite(events[0].before) || Math.abs(events[0].before) > EPSILON) return false;
+  let units = 0;
+  let started = false;
+  let reset = false;
+  for (const { trade } of events) {
+    if (trade.isBaseline) return false;
+    if (trade.type === 'adjustment') {
+      if (!started) return false;
+      reset = true;
+      units = trade.quantity;
+    } else {
+      started = true;
+      reset = false;
+      units += trade.type === 'buy' ? trade.quantity : -trade.quantity;
+    }
+    if (units < -EPSILON) return false;
+  }
+  return started && !reset && Math.abs(units) <= EPSILON;
+}
+
+export interface SecurityLeg {
+  assetId: string;
+  cents: number;
+  month: string;
+  day?: string;
+  tradeId?: string;
+}
+
+export interface IntervalPlan {
+  opening: string;
+  closing: string;
+  months: string[];
+  measured: boolean;
+  estimated: boolean;
+  openingDetail: boolean;
+  purchases: Map<string, string>;
+  legs: SecurityLeg[];
+  missingMoney: boolean;
+  fx: { assetId: string; name: string; month: string; currency: string }[];
+  unknownAssets: string[];
+  unobserved: string[];
+  unknownCurrency: boolean;
+  unlinkedTrade: boolean;
+}
+
+export interface BoundaryPlan {
+  intervals: IntervalPlan[];
+  firstObserved: Map<string, string>;
+  accounts: Set<string>;
+  flows: PortfolioBoundaryFlow[];
+}
+
+/** One advancing cursor includes pre-window replay without assigning its trades to the first pair. */
+export function planBoundaryFlows(
+  snapshots: MonthlySnapshot[], excluded: Set<string>, ledger: LedgerIndex, opaque: Set<string>,
+  subset: boolean, assets: Asset[] = []
+): BoundaryPlan {
+  const cards = new Map(assets.map(a => [a.id, a]));
+  const ordered = [...snapshots].sort((a, b) => monthIndex(a) - monthIndex(b));
+  const intervals: IntervalPlan[] = [];
+  const flows: PortfolioBoundaryFlow[] = [];
+  const firstObserved = new Map<string, string>();
+  const held = new Map<string, number>();
+  let cursor = 0;
+  let before = new Map<string, Position>();
+  for (const [i, current] of ordered.entries()) {
+    const closing = italyMonthLabel(current);
+    const after = positions(current);
+    for (const [id, position] of after) {
+      if (position.units > EPSILON && !firstObserved.has(id)) firstObserved.set(id, closing);
+    }
+    const byId = new Map<string, Event[]>();
+    while (cursor < ledger.events.length && ledger.events[cursor].month <= closing) {
+      const event = ledger.events[cursor++];
+      const id = event.trade.assetId;
+      if (!byId.has(id)) byId.set(id, []);
+      byId.get(id)!.push(event);
+      held.set(id, event.after);
+    }
+    if (i === 0) {
+      before = after;
+      continue;
+    }
+    const previous = ordered[i - 1];
+    const opening = italyMonthLabel(previous);
+    if (opening >= closing) throw new Error('Duplicate performance valuation month');
+    const months = Array.from({ length: monthIndex(current) - monthIndex(previous) },
+      (_, j) => italyMonthLabel(monthFromIndex(monthIndex(previous) + j + 1)));
+    const openingDetail = hasAssetBreakdown(previous);
+    const detailed = openingDetail && hasAssetBreakdown(current);
+    const pair: IntervalPlan = {
+      opening, closing, months, openingDetail, measured: subset && detailed, estimated: subset && !detailed,
+      purchases: new Map(), legs: [], fx: [], unknownAssets: [], unobserved: [], missingMoney: false, unknownCurrency: false, unlinkedTrade: false,
+    };
+    intervals.push(pair);
+    let fromLedger = false;
+    let fromQuantities = false;
+    for (const id of new Set([...before.keys(), ...after.keys(), ...byId.keys()])) {
+      if (excluded.has(id)) continue;
+      const start = before.get(id)?.units ?? 0;
+      const end = after.get(id)?.units ?? 0;
+      const events = byId.get(id) ?? [];
+      const real = events.filter(e => !e.trade.isBaseline && e.trade.type !== 'adjustment');
+      if (detailed && Math.abs(start) <= EPSILON && Math.abs(end) <= EPSILON) {
+        if (!real.length || !completeCycle(events)) {
+          if (real.length) pair.unobserved.push(id);
+          continue;
+        }
+      }
+      const buy = real.find(e => e.trade.type === 'buy');
+      if (buy) pair.purchases.set(id, buy.day);
+      if (!pair.measured) continue;
+      const card = cards.get(id);
+      if (!card && real.length) pair.unknownAssets.push(id);
+      if (!Number.isFinite(start) || !Number.isFinite(end)) {
+        if (!opaque.has(id)) pair.missingMoney = true;
+        continue;
+      }
+      const covered = (ledger.coveredFrom.get(id) ?? '~') <= closing && card?.type !== 'cash';
+      let delta = end - start;
+      if (covered) {
+        const baseline = events.find(e => e.trade.isBaseline);
+        const openingUnits = events[0]?.before ?? held.get(id) ?? 0;
+        const net = real.reduce((sum, { trade }) => sum + (trade.type === 'buy' ? trade.quantity : -trade.quantity), 0);
+        // Observed units can lag a closed trade or reflect a split. Only replay can prove older units.
+        if (Math.abs(start) <= EPSILON && end > EPSILON) {
+          delta = openingUnits > EPSILON || baseline ? (held.get(id) ?? 0) - net : 0;
+        } else {
+          delta = baseline ? baseline.trade.quantity - start : 0;
+        }
+        fromLedger ||= real.length > 0 || Math.abs(start) > EPSILON;
+        for (const { trade, day, month } of real) {
+          if (!trade.linkedCashAssetId) pair.unlinkedTrade = true;
+          const principal = trade.quantity * trade.priceEur;
+          const cents = toCents((trade.type === 'buy' ? principal : -principal) + (trade.fees ?? 0));
+          if (!Number.isSafeInteger(cents) || !Number.isFinite(trade.priceEur)) pair.missingMoney = true;
+          else pair.legs.push({ assetId: id, month, day, tradeId: trade.id, cents });
+        }
+      }
+      if (opaque.has(id) || Math.abs(delta) <= EPSILON) continue;
+      fromQuantities = true;
+      const reference = Math.abs(end) > EPSILON ? after.get(id) : before.get(id);
+      const unit = snapshotUnitEur(reference);
+      if (unit === null || !Number.isSafeInteger(toCents(delta * unit))) {
+        pair.missingMoney = true;
+        continue;
+      }
+      if (!card?.currency) pair.unknownCurrency = true;
+      if (card?.currency && card.currency !== 'EUR' && reference &&
+          Math.abs(unit - reference.native / reference.units / (card.currency === 'GBp' ? 100 : 1)) < EPSILON) {
+        pair.fx.push({ assetId: id, name: card.name, currency: card.currency, month: reference === after.get(id) ? closing : opening });
+      }
+      pair.legs.push({ assetId: id, month: closing, cents: toCents(delta * unit) });
+    }
+    if (pair.measured) {
+      const source: PortfolioFlowSource = fromLedger ? fromQuantities ? 'mixed' : 'ledger' : 'quantities';
+      const totals = new Map<string, number>();
+      for (const leg of pair.legs) totals.set(leg.month, (totals.get(leg.month) ?? 0) + leg.cents);
+      for (const month of months) flows.push({ month, amount: (totals.get(month) ?? 0) / 100, source });
+    }
+    before = after;
+  }
+  const accounts = new Set(assets.filter(a => a.type === 'cash' && !excluded.has(a.id)).map(a => a.id));
+  return { intervals, firstObserved, flows, accounts };
+}
+
+export function buildPortfolioBoundaryFlows(
+  snapshots: MonthlySnapshot[], excludedAssetIds: string[], trades: AssetTransaction[] = [], opaqueAssetIds: string[] = []
+): PortfolioBoundaryFlow[] {
+  return planBoundaryFlows(snapshots, new Set(excludedAssetIds), indexLedger(trades), new Set(opaqueAssetIds), true).flows;
+}
+
+export function computeMonthlyPortfolioFlow(previous: MonthlySnapshot, current: MonthlySnapshot,
+  excluded: Set<string>, ledger = indexLedger([]), opaque = new Set<string>()) {
+  const plan = planBoundaryFlows([previous, current], excluded, ledger, opaque, true);
+  const amount = plan.intervals[0].missingMoney ? null : plan.flows.reduce((sum, f) => sum + f.amount, 0);
+  return { amount, source: plan.flows[0]?.source ?? 'quantities' };
 }

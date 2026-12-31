@@ -2,6 +2,7 @@
 // Rendimenti: how the portfolio performed, and against how much risk — on the SAME base as the
 // Rendimenti page (`resolvePerformanceBase` in pdfDataService), named on the scope line.
 
+import { estimateNotice } from '@/lib/utils/performanceNotices';
 import { PDFPage, PDFSection, PDFMetrics, PDFNote, type PDFMetric } from '../primitives/PDFTile';
 import type { PerformanceData } from '@/types/pdf';
 import type { PeriodMonth } from '@/types/performance';
@@ -84,7 +85,7 @@ export function PerformanceSection({ data, reportScope }: PerformanceSectionProp
     metrics.currentYieldNet !== null;
 
   const returnMetrics: PDFMetric[] = [
-    { label: 'Time-weighted return', value: signedPct(metrics.timeWeightedReturn), sign: sign(metrics.timeWeightedReturn), note: 'annualizzato, la metrica raccomandata' },
+    { label: 'Time-weighted return', value: signedPct(metrics.timeWeightedReturn), sign: sign(metrics.timeWeightedReturn), note: estimateNotice(metrics.estimatedMonths, metrics.numberOfMonths) ?? 'annualizzato, la metrica raccomandata' },
     { label: 'CAGR', value: signedPct(metrics.cagr), sign: sign(metrics.cagr), note: 'i versamenti nel capitale iniziale' },
     // The denominator IS the first month's capital: a note saying «versato» here was false (2026-09-07).
     { label: 'ROI totale', value: signedPct(metrics.roi), sign: sign(metrics.roi), note: 'sul capitale iniziale' },

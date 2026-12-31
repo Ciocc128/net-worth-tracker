@@ -57,6 +57,7 @@ interface RendimentoTileProps {
    * «in arrivo» chip is never lifted: a cell without a figure lifts nothing.
    */
   liftedFigures?: readonly RendimentoLiftedBlock[];
+  compact?: boolean;
   className?: string;
 }
 
@@ -112,6 +113,7 @@ export function RendimentoTile({
   series,
   baseMonthLabel,
   benchmarkCurrency,
+  compact = false,
   liftedFigures = [],
   className,
 }: RendimentoTileProps) {
@@ -127,7 +129,7 @@ export function RendimentoTile({
   const methodSummary = methodSummaryText || undefined;
 
   return (
-    <Tile id={PERFORMANCE_SECTION_IDS.twr} eyebrow="Rendimento (TWR)" aside={aside} reading={reading} className={className} ariaLabel="Rendimento">
+    <Tile id={PERFORMANCE_SECTION_IDS.twr} eyebrow="Rendimento (TWR)" aside={aside} reading={reading} className={cn(className, compact && 'max-tablet:py-3')} ariaLabel="Rendimento">
       {/* The hero block is the figure WITH its qualifier: lifted, the strip's cell carries both («Rendimento nei 4 mesi»). */}
       <div className={cn('mt-3.5 flex flex-wrap items-baseline gap-x-3 gap-y-1', lifted(RENDIMENTO_HERO_BLOCK) && LIFTED_FIGURE_CLASS)}>
         <p className={cn('font-mono text-[40px] font-semibold leading-none tracking-[0.01em] tabular-nums', getMetricValueColor(heroReturn.value === null ? null : printedSign(heroReturn.value, 1), 'percentage'))}>
@@ -145,7 +147,7 @@ export function RendimentoTile({
         </span>
       </div>
 
-      <div className={cn('mt-3.5 flex flex-col gap-2.5 tablet:flex-row tablet:flex-wrap tablet:items-start tablet:gap-x-2.5 tablet:gap-y-2', chipsRowLifted && LIFTED_FIGURE_CLASS)}>
+      <div className={cn('mt-3.5 flex flex-col gap-2.5 tablet:flex-row tablet:flex-wrap tablet:items-start tablet:gap-x-2.5 tablet:gap-y-2', compact && 'max-tablet:mt-2', chipsRowLifted && LIFTED_FIGURE_CLASS)}>
         {benchmarkLoading ? (
           <Chip value={null} caption={`vs ${benchmarkName}`}>
             <span className="h-3 w-3 animate-spin rounded-full border-2 border-muted-foreground border-t-transparent" aria-hidden="true" />
@@ -160,7 +162,7 @@ export function RendimentoTile({
           )
         )}
         {companionReturn && (
-          <Chip value={companionReturn.value} caption={companionReturn.label}>
+          <Chip value={companionReturn.value} caption={companionReturn.label} className={compact ? 'max-tablet:flex-row max-tablet:flex-wrap max-tablet:items-baseline' : undefined}>
             {formatSignedPercentIt(companionReturn.value, 1)}
           </Chip>
         )}
@@ -177,7 +179,7 @@ export function RendimentoTile({
 
       {series.points.length >= 2 && (
         <>
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+          <div className={cn('mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5', compact && 'max-tablet:mt-2')}>
             <p className={TILE_SUB_EYEBROW_CLASS}>Crescita di 100</p>
             {/* A legend names a series among others: with the portfolio alone there is nothing to tell apart (D-AS22). */}
             {series.benchmarkEnd !== null && (
@@ -189,8 +191,8 @@ export function RendimentoTile({
               />
             )}
           </div>
-          {/* The curve yields on a phone (120px below `desktop:`, 160 from it), never the reading (The First-Screen Rule). */}
-          <GrowthOfHundredChart series={series} benchmarkName={benchmarkName} minHeight={160} className="mt-2 flex-1 [--growth-min-h:120px] desktop:[--growth-min-h:160px]" />
+          {/* The curve yields on a phone (100px with notices, otherwise 120px below `desktop:`, 160 from it), never the reading (The First-Screen Rule). */}
+          <GrowthOfHundredChart series={series} benchmarkName={benchmarkName} minHeight={160} className={cn('mt-2 flex-1 [--growth-min-h:120px] desktop:[--growth-min-h:160px]', compact && 'max-tablet:[--growth-min-h:100px]')} />
         </>
       )}
 

@@ -113,7 +113,7 @@ import { requiresManualPricing } from '@/lib/utils/assetPricing';
 import { hasAssetBreakdown } from '@/lib/utils/snapshotAssetBreakdown';
 import { resolvePensionReturnStart, valueEffectMonth } from '@/lib/utils/pensionReturn';
 import { monthKey } from '@/lib/utils/cashFlowMap';
-import { buildPortfolioBoundaryFlows } from '@/lib/utils/portfolioFlows';
+import { planBoundaryFlows, indexLedger, type BoundaryPlan } from '@/lib/utils/portfolioFlows';
 
 export type PerformanceBase = 'portfolio' | 'netWorth';
 
@@ -313,6 +313,9 @@ export interface PerformanceBaseResolution {
    * crosses its boundary, from the ledger and the quantities.
    */
   portfolioFlows: PortfolioBoundaryFlow[];
+  boundary?: BoundaryPlan;
+  transferIds?: string[];
+  contributionContext?: ContributionContext;
 }
 
 /** Sum of the pension funds' value frozen in one snapshot. */
@@ -346,7 +349,7 @@ function resolvePensionEntryMonth(
 }
 
 /** What the contribution rule needs to know about the rest of the base. */
-interface ContributionContext {
+export interface ContributionContext {
   fundIds: Set<string>;
   entryMonth: string | null;
   /** The `assetId`s outside the base in every month (the role-excluded ones, the cash accounts with the toggle). */
@@ -375,7 +378,7 @@ interface ContributionContext {
  * a voluntary from a cash account was a `withdrawal` in every case with the fund out, and the
  * rule did not know whether that account was in the base at all.
  */
-function classifyContribution(contribution: PensionContribution, ctx: ContributionContext): PensionBoundaryFlow | null {
+export function classifyContribution(contribution: PensionContribution, ctx: ContributionContext, applied = true): PensionBoundaryFlow | null {
   const month = valueEffectMonth(contribution);
   const fundInBase = ctx.entryMonth !== null && month > ctx.entryMonth && ctx.fundIds.has(contribution.assetId);
   const fromCash = contribution.source === 'voluntary' && !!contribution.linkedExpenseId;
@@ -387,7 +390,7 @@ function classifyContribution(contribution: PensionContribution, ctx: Contributi
   }
 
   // An account we cannot place (no `sourceCashAssetId`) is read as a tracked one, inside unless the toggle took every cash account out.
-  const cashInBase = contribution.sourceCashAssetId ? !ctx.excludedIds.has(contribution.sourceCashAssetId) : !ctx.cashExcludedByToggle;
+  const cashInBase = applied && (contribution.sourceCashAssetId ? !ctx.excludedIds.has(contribution.sourceCashAssetId) : !ctx.cashExcludedByToggle);
   const monthMeasured = ctx.measuredMonths.has(month);
 
   if (fundInBase) {
@@ -452,8 +455,11 @@ export function resolvePerformanceBase(input: {
   // rides the pension channel below.
   const baseIsSubset = outEverywhere.length > 0;
   const opaqueIds = assets.filter((asset) => asset.type !== 'cash' && requiresManualPricing(asset)).map((asset) => asset.id);
-  const portfolioFlows = baseIsSubset ? buildPortfolioBoundaryFlows(snapshots, otherExcluded, trades, [...new Set([...opaqueIds, ...pensionFundIds])]) : [];
+  const boundary = planBoundaryFlows(snapshots, new Set(otherExcluded), indexLedger(trades),
+    new Set([...opaqueIds, ...pensionFundIds]), baseIsSubset, assets);
+  const portfolioFlows = boundary.flows;
 
+  const transferIds = contributions.flatMap(c => c.source === 'voluntary' && c.linkedExpenseId ? [c.linkedExpenseId] : []);
   const contributionContext: ContributionContext = {
     fundIds,
     entryMonth: pensionEntryMonth,
@@ -474,6 +480,9 @@ export function resolvePerformanceBase(input: {
       snapshots: toPerformanceBaseSnapshots(snapshots, outEverywhere),
       pensionFlows: contributionFlows,
       portfolioFlows,
+      boundary,
+      transferIds,
+      contributionContext,
     };
   }
 
@@ -497,5 +506,8 @@ export function resolvePerformanceBase(input: {
     snapshots: projected,
     pensionFlows: [entryFlow, ...contributionFlows].sort((a, b) => a.month.localeCompare(b.month)),
     portfolioFlows,
+    boundary,
+    transferIds,
+    contributionContext,
   };
 }

@@ -15,7 +15,7 @@ import 'server-only';
 
 import { Timestamp, type Transaction } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase/admin';
-import { expenseFlowSourceAdmin, expenseFromDoc } from '@/lib/server/expenseTotals';
+import { expenseFlowSourceAdmin, expenseFromDoc, readNamedTransfers } from '@/lib/server/expenseTotals';
 import { readRunningMonthIn, type ChangedExpenses } from '@/lib/server/runningMonthReader';
 import { toDate } from '@/lib/utils/dateHelpers';
 import { buildExpenseFingerprint, changedSince, isUsableVerification, MAX_CHANGED_EXPENSE_ROWS } from '@/lib/utils/expenseFingerprint';
@@ -71,6 +71,7 @@ export async function readPerformanceReading(ownerId: string, now: Date = new Da
 }
 
 export interface PerformanceExpenses extends PerformanceReading {
+  transfers?: Expense[];
   /** The LIVE rows, the running month's included: who measures takes that month from `capture`. */
   rows: Expense[];
 }
@@ -80,12 +81,11 @@ export interface PerformanceExpenses extends PerformanceReading {
  * totals agree with the rows, real rows for the others and for the dividend category — with the
  * fingerprint and the running month of the same instant.
  *
- * `dated` gives the closed months by day and account (doc/rendimenti-review/ren15a.md § 3). No route
- * passes it yet (D-REN67): the engine that needs it is REN1.
+ * `dated` gives the closed months by day and account (doc/rendimenti-review/ren15a.md § 3). REN1 requests it on flow reads.
  */
 export async function readPerformanceExpenses(
   ownerId: string,
-  options: { from?: Date | null; dividendCategoryId?: string; now?: Date; dated?: true } = {},
+  options: { from?: Date | null; dividendCategoryId?: string; now?: Date; dated?: true; transferIds?: string[] } = {},
 ): Promise<PerformanceExpenses> {
   const now = options.now ?? new Date();
   return adminDb.runTransaction(
@@ -101,7 +101,10 @@ export async function readPerformanceExpenses(
         }),
         readRunningMonthIn(tx, ownerId, now, changed),
       ]);
-      return { fingerprint, capture, rows };
+      // These originals establish the source of a pension contribution only. Its debit
+      // already belongs to the daily cells. Never expose a row from another account.
+      const transfers = await readNamedTransfers(ownerId, options.transferIds ?? [], rows, now, tx);
+      return transfers.length ? { fingerprint, capture, rows, transfers } : { fingerprint, capture, rows };
     },
     { readOnly: true },
   );

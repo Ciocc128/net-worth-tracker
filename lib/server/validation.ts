@@ -119,6 +119,7 @@ export const performanceExpensesSchema = z
   .object({
     ownerId: z.string().min(1),
     mode: z.enum(['fingerprint', 'flows']),
+    transferIds: z.array(z.string().min(1).max(200).regex(/^[^/]+$/)).max(500).optional(),
     from: isoDateSchema.optional(),
     dividendCategoryId: z.string().min(1).max(200).optional(),
   })
@@ -250,6 +251,9 @@ export const performanceAnalysisRequestSchema = z.object({
     startNetWorth: finiteNumber,
     endNetWorth: finiteNumber,
     netCashFlow: finiteNumber,
+    externalCapital: finiteNumber.optional(),
+    investmentGain: finiteNumber.optional(),
+    estimatedMonths: z.number().int().nonnegative().optional(),
     numberOfMonths: finiteNumber,
     measuredFlowMonths: finiteNumber,
     startDate: isoDateSchema,

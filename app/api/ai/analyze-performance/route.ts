@@ -1,3 +1,4 @@
+import { estimateNotice } from '@/lib/utils/performanceNotices';
 import { NextRequest, NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { getItalyDate } from '@/lib/utils/dateHelpers';
@@ -381,7 +382,10 @@ Poi analizza le seguenti metriche di performance del portafoglio per il periodo 
 **Metriche di Contesto:**
 - Patrimonio Iniziale: ${formatCurrency(performanceMetrics.startNetWorth)}
 - Patrimonio Finale: ${formatCurrency(performanceMetrics.endNetWorth)}
-- Contributi Netti: ${formatCurrency(performanceMetrics.netCashFlow)}
+- Risparmio del Cashflow: ${formatCurrency(performanceMetrics.netCashFlow)}
+- Capitale esterno neutralizzato: ${formatCurrency(performanceMetrics.externalCapital ?? null)}
+- Guadagno degli investimenti: ${formatCurrency(performanceMetrics.investmentGain ?? null)}
+${estimateNotice(performanceMetrics.estimatedMonths, performanceMetrics.numberOfMonths) ?? ''}
 - Durata: ${performanceMetrics.numberOfMonths} mesi
 
 ${performanceMetrics.yocGross !== null ? `**Metriche Dividendi:**
@@ -392,7 +396,7 @@ ${performanceMetrics.yocGross !== null ? `**Metriche Dividendi:**
 
 Fornisci un'analisi concisa e actionable, che si legge in un paio di minuti, che:
 1. Interpreta le metriche chiave e cosa significano per questo portafoglio
-2. Decomponi la variazione del patrimonio: quanta parte della crescita (o perdita) è organica (rendimenti) vs apporti di nuovo capitale. Se TWR e MWR divergono significativamente, spiega cosa implica sul timing dei contributi
+2. Usa capitale esterno e guadagno per decomporre la variazione del patrimonio. Se mancano, ometti la scomposizione. Non sostituire il risparmio al capitale esterno. Indica quanta parte della crescita (o perdita) è organica (rendimenti) vs apporti di nuovo capitale. Se TWR e MWR divergono significativamente, spiega cosa implica sul timing dei contributi
 3. Identifica gli eventi chiave dei mercati finanziari nel periodo analizzato (trovati con la web search) e spiega come potrebbero aver influenzato la performance del portafoglio
 4. Evidenzia i punti di forza della performance
 5. Identifica aree di miglioramento o rischi da considerare

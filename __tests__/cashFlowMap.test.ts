@@ -86,12 +86,12 @@ describe('externalFlowOf', () => {
 
 describe('mergePortfolioFlows', () => {
   const measured = (month: string, amount: number): PortfolioBoundaryFlow => ({ month, amount, source: 'quantities' });
-  const window = { start: new Date(2026, 0, 1), end: new Date(2026, 8, 30, 23, 59, 59) };
+  const window = { start: new Date('2025-12-31T23:00:00Z'), end: new Date('2026-09-30T21:59:59.999Z') };
 
   it('sets the flow on the month the cashflow already has, leaving netCashFlow untouched, and creates a zero row for one it does not', () => {
     const merged = mergePortfolioFlows([cashFlow(2026, 7, 500)], [measured('2026-07', 4200), measured('2026-08', 0)], window.start, window.end);
 
-    expect(merged.map((cf) => [cf.date.getMonth() + 1, cf.netCashFlow, cf.portfolioFlow])).toEqual([
+    expect(merged.map((cf) => [Number(cf.month.slice(5)), cf.netCashFlow, cf.portfolioFlow])).toEqual([
       [7, 500, 4200],
       [8, 0, 0],
     ]);
@@ -128,7 +128,7 @@ describe('buildCashFlowMap with the pension channel', () => {
 
 describe('mergePensionFlows', () => {
   const flow = (month: string, amount: number, kind: PensionBoundaryFlow['kind'] = 'contribution'): PensionBoundaryFlow => ({ month, amount, kind });
-  const window = { start: new Date(2026, 0, 1), end: new Date(2026, 8, 30, 23, 59, 59) };
+  const window = { start: new Date('2025-12-31T23:00:00Z'), end: new Date('2026-09-30T21:59:59.999Z') };
 
   it('adds a flow to the month the cashflow already has, leaving netCashFlow untouched', () => {
     const merged = mergePensionFlows([cashFlow(2026, 7, 300)], [flow('2026-07', 1204)], window.start, window.end);

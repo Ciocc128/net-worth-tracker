@@ -109,8 +109,10 @@ export function measuredInputs<T extends MeasuredLists>(inputs: T, capture: Runn
   };
   const snapshots = inputs.snapshots.filter((snapshot) => monthIndex(snapshot) < open);
   if (measuredCaptureDay(capture, now) && capture.snapshot) snapshots.push(snapshotFromData(capture.snapshot));
-  // A receipt has no id: the live list is already without the running month, and the server removed what moved out of it.
+  // Keep the closed version when an existing receipt moved into the captured month.
   const dividends = copiedRows(capture, now, 'dividends').map((row) => withDates<DividendReceipt>(row, ['paymentDate']));
+  const closedDividends = inputs.dividends.filter(d => closed(d.paymentDate));
+  const liveIds = new Set(closedDividends.map(d => d.id).filter(Boolean));
   return {
     ...inputs,
     snapshots,
@@ -120,7 +122,7 @@ export function measuredInputs<T extends MeasuredLists>(inputs: T, capture: Runn
         copiedRows(capture, now, 'trades').map((row) => withDates<AssetTransaction>(row, ['date', 'createdAt', 'updatedAt'])),
       ),
     ),
-    dividends: [...inputs.dividends.filter((dividend) => closed(dividend.paymentDate)), ...dividends],
+    dividends: [...closedDividends, ...dividends.filter(d => !d.id || !liveIds.has(d.id))],
     contributions: joinCopied(
       inputs.contributions.filter((contribution) => isClosedMonth(valueEffectMonth(contribution))),
       copiedRows(capture, now, 'contributions').map((row) => withDates<PensionContribution>(row, ['date', 'createdAt'])),

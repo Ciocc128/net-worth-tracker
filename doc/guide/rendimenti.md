@@ -14,6 +14,20 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 
 ## Rendimenti — every collection read once (`lib/hooks/usePerformanceData.ts`, `lib/query/performanceQueries.ts`)
 
+- **Reconciliation between valuations** ([REN1 § 3](../rendimenti-review/ren1.md), stage 1).
+  Replay the ledger once. Each interval uses measured flows when both endpoints have a breakdown,
+  otherwise Cashflow estimates the full interval. Missing money blocks the affected return.
+  Keep capital, gain and savings distinct in every reader. The page labels estimates and unverified
+  exchange rates before the base. With either notice below 768px the lead tile uses a 100px chart,
+  closer spacing and an inline companion label. Without notices the phone keeps its 120px chart.
+  Recheck both states at 390px. Never drop a notice to meet the budget.
+  - Read regressions count calls at the service boundary. With caller inputs, cold and forced
+    readings fetch one flow list each, a persisted hit none (`performanceInputs`). A custom
+    answer moved to its actual fingerprint is reused (`performanceQueries`). Each annual PDF reads
+    one list (`pdfPerformanceYear`). Monthly email reuses the queried expenses and dividends
+    (`monthlyEmailService`), with additional named lookups for unmatched income.
+    `expenseDays` covers 62 closed months in six years, one live range and one dividend query.
+    These counts exclude Firestore retries and billing minima.
 - **The figures follow the expenses** (REN12a, 2026-12-25, D-REN43–47, `doc/rendimenti-review/ren12a.md`). Until then the cache key
   did not hold them, and a corrected row waited six hours or «Aggiorna». Now the key carries the FINGERPRINT of the rows,
   `V|N|hash(C)` (`lib/utils/expenseFingerprint.ts`: the last nightly check, the count, the rows changed since 24 hours before
@@ -30,8 +44,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
     running month, or whose count differs, is read whole from its rows.
   - The fingerprint query has `staleTime: 0` and sits under `expenses.all`, so every opening and every expense write asks it again;
     only the metrics wait for it, never the yields. A new reader of the page's expenses goes through `readPerformanceFlows`.
-  - **`dated: true`** (`readPerformanceExpenses`, REN15a) gives the closed months by day and account instead of by month. No
-    route passes it yet (D-REN67): REN1 and REN16 turn it on. Before using it read «Contract for REN1 and REN16» in
+  - **`dated: true`** (`readPerformanceExpenses`, REN15a) gives the closed months by day and account.
+    REN1 requests it on flow reads. A legacy cell cannot certify an applied side. Before using it read «Contract for REN1 and REN16» in
     doc/rendimenti-review/ren15a.md § 3 (applied legs, destination, one rounding per daily key). `balancePending` travels on real rows.
   - Suites: `expenseFingerprint`, `performanceExpensesRoute`, `performanceQueries`, `expenseTotals` and, on the emulator,
     `ren12aEmulator` and `ren15aEmulator` (`scripts/checkRen11Emulator.sh`, in CI).
@@ -119,22 +133,20 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   base is a subset, since a purchase paid from an account outside it is capital coming in and the cashflow skips
   transfers. When anything is out of the base in any month (a role-excluded asset, the cash accounts with the toggle,
   the funds before entry or with the toggle off), `lib/utils/portfolioFlows.ts` measures the boundary crossings for
-  every month whose two snapshots both carry `byAsset`: the **trade ledger** for an instrument from its first trade on
-  (dated to the operation, buys plus fees in, sells net of fees out; a covered instrument with no trade in a month is a
-  0, not a gap), the **quantity changes** `(q₁ − q₀) × p₁` for the others — a cash account inside the base counts its
-  balance, so an internal purchase nets to zero and a deposit is outside money. A migration **baseline and an
-  `adjustment` cover the instrument but move no money** (the original PR counted the baseline as a buy: −57% on the
-  real account's July 2026). **Flow-opaque instruments** — every hand-valued asset except cash: pension funds,
-  properties — contribute 0 to the quantity branch; the funds' money rides its own channel. A month with no entry is NOT
-  measurable and falls back to the cashflow's savings; with nothing ever excluded the list is empty and not a decimal
-  moves. **THE ENTRY MONTH** (2026-09-13, the trade date floor lifted): the ledger speaks for an instrument in a month
-  only once the base has SEEN it — held in the previous snapshot, or bought inside the month; an instrument the
-  snapshots meet for the first time with no trade in that month (a purchase recorded with its real, older date; an
-  asset created in the migration month, whose baseline covers it) ENTERS at its end-of-month value on the quantity
-  branch. Before that rule the ledger's «no trade = 0» read the whole position as that month's return (10 × 100 € bought
-  in 2024 and typed in September: 1.000 € of phantom gain, proven by `portfolioFlows.test.ts`). The history before the
-  app saw the instrument is not measured — a TWR cannot attribute two years of a price move to the month the position
-  was typed in — and the backdated month itself produces no entry, since no snapshot pair holds the instrument.
+  **every month in an observed pair** (REN1, D-REN91–99). Both raw endpoints need nonempty breakdowns.
+  Otherwise the pair uses savings throughout and the subset shows an estimate. Whole-portfolio savings carry no
+  estimate. A measured gap with no movement has explicit zeros. It still contributes one return.
+  `planBoundaryFlows` replays the ledger before slicing. Buys include fees, sells remove pre-tax proceeds net of
+  fees. Keep complete long cycles even without endpoint holdings. At first observation only older replayed units
+  enter alongside the trades. Value uncovered unit changes at frozen total EUR / units, opening on complete exit.
+  Opaque assets have no quantity flow. The pension channel counts fund entry and subsequent contributions.
+  `prepareProjection` in `lib/utils/reconcilePortfolioFlows.ts` settles applied sides and balances each account
+  separately. The unknown residual stays at interval precision. Gross distributions use the same payer history
+  in corrections, attribution and reports. Missing required money blocks dependent windows. Cache v15-fork,
+  persistence 6. A zero-to-zero cycle also requires zero replayed opening units. Named foreign
+  credits use receipt euros and a missing foreign tax conversion uses the euro gross less net.
+  The email and page share owner-checked transfer lookups. Contributi uses the applied pension
+  classification and flags an ambiguous first purchase and receipt on the same Italian day. Tests in `portfolioFlows`, `reconcilePortfolioFlows`, `returnFlows` and `performanceNotices`.
   Declared limits: end-of-month price on the quantity branch, a split or an in-kind transfer reads as a flow, a trade
   left out of the ledger vanishes, interest credited on an account inside the base reads as a deposit UNLESS it is
   recorded as income in the dividend category (next rule).
