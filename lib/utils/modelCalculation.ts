@@ -20,8 +20,10 @@ export interface CalculationRead {
 /**
  * Whether a read can be calculated on. Data still being re-read, or left over from a read that then failed, are not
  * enough: a plan or a profile that changes under the window would change the weights with nobody touching a field.
+ * `offline`: React Query holds the read until the connection is back, which can take as long as it likes.
  */
-export function calculationReadState(read: CalculationRead): 'ready' | 'reading' | 'failed' {
+export function calculationReadState(read: CalculationRead): 'ready' | 'reading' | 'offline' | 'failed' {
+  if (read.fetchStatus === 'paused') return 'offline';
   if (read.fetchStatus !== 'idle') return 'reading';
   if (read.isError) return 'failed';
   return read.isSuccess ? 'ready' : 'reading';
@@ -115,7 +117,8 @@ export function buildCalculationResult(
     const coveragePct = areas[0].coveragePct ?? 100;
     const gap = maxGapInClassPp(areas, equity, coveragePct / 100);
     // Part of the equity without data: the comparison is on the rest, and says so.
-    const scope = coveragePct < 99.5 ? `, sul ${formatPercentageIt(coveragePct, 0)} con dati` : '';
+    const coverage = coveragePct < 0.05 ? 'sotto 0,1%' : trimPct(coveragePct);
+    const scope = coverage === trimPct(100) ? '' : ` (copertura dati ${coverage})`;
     const value =
       gap === null
         ? (equity?.achievedValue ?? 0) <= NOISE ? NO_EXPOSURE : 'dati mancanti'
@@ -124,31 +127,46 @@ export function buildCalculationResult(
   }
 
   for (const objective of objectives.filter((entry) => entry.kind === 'group')) {
-    const { achieved, cap } = capFigures(objective.achievedValue, objective.targetValue);
-    const over = achieved !== cap && objective.achievedValue > objective.targetValue;
+    const { achieved, cap, compared } = readCap(objective.achievedValue, objective.targetValue);
+    const over = compared > 0;
     rows.push({
       id: objective.id,
       label: objective.label.replace(/^Gruppo /, ''),
-      value: achieved === cap ? `${achieved}, come il tetto` : over ? `${achieved}, oltre il tetto di ${cap}` : `${achieved} (tetto ${cap})`,
+      value: compared === 0 ? `${achieved}, come il tetto` : over ? `${achieved}, oltre il tetto di ${cap}` : `${achieved} (tetto ${cap})`,
       missed: over,
     });
   }
   return rows;
 }
 
+/** Half up on the figure without its float noise: 37,49999999999999 and 37,5 are one figure, and print as one. */
+function roundTo(value: number, decimals: number): number {
+  const scale = 10 ** decimals;
+  return Math.round(Number((value * scale).toFixed(6))) / scale;
+}
+
 /** «20%», «39,1%»: only the decimals there are, up to `maxDecimals`. */
 export function trimPct(value: number, maxDecimals = 1): string {
-  const rounded = Number(value.toFixed(maxDecimals));
+  const rounded = roundTo(value, maxDecimals);
   let decimals = 0;
   while (decimals < maxDecimals && Number(rounded.toFixed(decimals)) !== rounded) decimals += 1;
   return formatPercentageIt(rounded, decimals);
 }
 
-/** A weight and its cap with enough decimals to tell them apart: a cap is written with up to four («39,96%»). */
-function capFigures(achievedPct: number, capPct: number): { achieved: string; cap: string } {
+/** A cap is written with up to four decimals («39,96%»). */
+const CAP_DECIMALS = 4;
+
+/**
+ * A weight against its cap, compared at the cap's own precision. The cap prints as it was written, the weight with the
+ * fewest decimals that keep it on its side: 40% over 39,96%, never «40%» against «40%».
+ */
+function readCap(achievedPct: number, capPct: number): { achieved: string; cap: string; compared: number } {
+  const achieved = roundTo(achievedPct, CAP_DECIMALS);
+  const cap = roundTo(capPct, CAP_DECIMALS);
+  const compared = Math.sign(achieved - cap);
   let decimals = 1;
-  while (decimals < 4 && trimPct(achievedPct, decimals) === trimPct(capPct, decimals)) decimals += 1;
-  return { achieved: trimPct(achievedPct, decimals), cap: trimPct(capPct, decimals) };
+  while (decimals < CAP_DECIMALS && Math.sign(roundTo(achieved, decimals) - cap) !== compared) decimals += 1;
+  return { achieved: trimPct(achieved, decimals), cap: trimPct(cap, CAP_DECIMALS), compared };
 }
 
 /** Whether saving changes the weights on screen: what the model keeps is always rescaled to 100%. */

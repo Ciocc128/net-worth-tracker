@@ -129,7 +129,7 @@ describe('buildCalculationResult', () => {
     expect(valuesOf(solve([held('eq', 100, { equity: 1 })], targets, GEO).objectives)[1]).toEqual(['Geografia', 'dati mancanti', false]);
     // Half without data, the other half all US: 100 − 60 = 40 points on the half that can be read (the solver says 20).
     const half = solve([held('us', 50, { equity: 1 }, { areaPerEuro: { us: 1, developedExUs: 0, emerging: 0 } as OptimizerCandidate['areaPerEuro'] }), held('dark', 50, { equity: 1 })], targets, GEO);
-    expect(valuesOf(half.objectives)[1]).toEqual(['Geografia', 'scarto max 40,0 pp da Indice, sul 50% con dati', false]);
+    expect(valuesOf(half.objectives)[1]).toEqual(['Geografia', 'scarto max 40,0 pp da Indice (copertura dati 50%)', false]);
   });
 
   // Codex B4: A/B at 5/95 against 4/96 is one point exactly; the solver answers 1,0000000000000009.
@@ -149,6 +149,40 @@ describe('buildCalculationResult', () => {
     expect(capped(39.96)).toEqual(['A', '40%, oltre il tetto di 39,96%', true]);
     expect(capped(40.04)).toEqual(['A', '40% (tetto 40,04%)', false]);
     expect(capped(40)).toEqual(['A', '40%, come il tetto', false]);
+  });
+
+  // Codex R1: 4.015 € of 10.000 locked under a cap of 40,15%; the solver answers 40,150000000000006, which rounds to the other side.
+  it('reads a weight on its cap as on it, whatever the float noise', () => {
+    const cap = (achievedValue: number, targetValue = 40.15) => valuesOf([objective({ id: 'group:g', kind: 'group', label: 'Gruppo A', targetValue, achievedValue })])[0];
+    const onCap = ['A', '40,15%, come il tetto', false];
+    expect(cap(40.150000000000006)).toEqual(onCap);
+    expect(cap(40.15)).toEqual(onCap);
+    expect(cap(40.149999999999994)).toEqual(onCap);
+    // One hundredth over, or under, is still told apart.
+    expect(cap(40.16)).toEqual(['A', '40,2%, oltre il tetto di 40,15%', true]);
+    expect(cap(40.14)).toEqual(['A', '40,1% (tetto 40,15%)', false]);
+
+    const locked = (key: string, pct: number, assetClass: 'equity' | 'bonds') => held(key, pct, { [assetClass]: 1 }, { taxPerEuroSold: 0.13 });
+    const groupLimits = [{ id: 'g', label: 'A', assetIds: ['a'], maxPct: 40.15, priority: 'low' }] as unknown as IdealAllocationSettings['groupLimits'];
+    const targets = { equity: { targetPercentage: 30 }, bonds: { targetPercentage: 70 } } as AssetAllocationTarget;
+    const { objectives } = optimizeWeights({
+      candidates: [locked('a', 40.15, 'equity'), locked('b', 59.85, 'bonds')], baseEur: 10000, targets, settings: { ...SETTINGS, groupLimits },
+      referenceAreas: null, referenceEstimatedShare: 0, mode: 'targeted', targetLeverageRatio: 1, sale: { taxCapEur: 500, lockedKeys: ['a'] }, classBand: BAND,
+    });
+    expect(valuesOf(objectives, null, targets)[1]).toEqual(onCap);
+  });
+
+  // Codex R2: 50 € half in equity, all US, beside 9.950 € of equity without data: 25 / 9.975 = 0,25% is not «0%».
+  it('never prints a positive coverage as zero, nor rounds it on float noise', () => {
+    const targets = { equity: { targetPercentage: 100 } } as AssetAllocationTarget;
+    const { objectives } = solve([held('a', 0.5, { equity: 0.5, bonds: 0.5 }, { areaPerEuro: { us: 0.5, developedExUs: 0, emerging: 0 } as OptimizerCandidate['areaPerEuro'] }), held('b', 99.5, { equity: 1 })], targets, GEO);
+    expect(valuesOf(objectives, 'Indice', targets)[1]).toEqual(['Geografia', 'scarto max 40,0 pp da Indice (copertura dati 0,3%)', false]);
+    const covered = (coveragePct: number) =>
+      valuesOf([objective({ targetValue: 100, achievedValue: 100 }), objective({ id: 'geo:us', kind: 'geo', targetValue: 60, achievedValue: 60, coveragePct })])[1][1];
+    expect(covered(37.49999999999999)).toBe('come Indice (copertura dati 37,5%)');
+    expect(covered(0.02)).toBe('come Indice (copertura dati sotto 0,1%)');
+    expect(covered(99.7)).toBe('come Indice (copertura dati 99,7%)');
+    expect(covered(99.99999999999999)).toBe('come Indice');
   });
 
   it('says nothing about a criterion that is off', () => {
@@ -270,7 +304,8 @@ describe('calculationReadState (Codex D1, B1)', () => {
     expect(read(true, false, 'idle')).toBe('ready');
     // Cached data being re-read, or waiting for the network, can still change under the window.
     expect(read(true, false, 'fetching')).toBe('reading');
-    expect(read(true, false, 'paused')).toBe('reading');
+    expect(read(true, false, 'paused')).toBe('offline');
+    expect(read(false, false, 'paused')).toBe('offline');
     // A failed read, with or without data left over from before.
     expect(read(false, true, 'idle')).toBe('failed');
     // Not started yet.

@@ -78,6 +78,7 @@ import {
   OPTIMIZER_SPECIFIC_ASSETS_NOTE,
   OPTIMIZER_STATUS_INFEASIBLE_BOUNDS,
   OPTIMIZER_STATUS_NO_CANDIDATES,
+  OPTIMIZER_WAITING_FOR_NETWORK,
 } from '@/lib/utils/weightOptimizerNarrative';
 import { INDEX_PROFILES } from '@/lib/constants/instrumentProfiles';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
@@ -472,7 +473,7 @@ export function IdealCompositionDialog({
             <section aria-label={IDEAL_COMPOSITION_RESULT_TITLE} className="rounded-xl bg-muted p-4">
               <p className={LABEL_CLASS}>{IDEAL_COMPOSITION_RESULT_TITLE}</p>
               {noCandidates && <p className="mt-2 text-[13px] text-foreground">{OPTIMIZER_STATUS_NO_CANDIDATES}</p>}
-              {calculating && <p className="mt-2 text-[13px] text-muted-foreground">{OPTIMIZER_LOADING_PROFILES}</p>}
+              {calculating && <p className="mt-2 text-[13px] text-muted-foreground">{readState === 'offline' ? OPTIMIZER_WAITING_FOR_NETWORK : OPTIMIZER_LOADING_PROFILES}</p>}
               {result?.status === 'infeasible_bounds' && <p className="mt-2 text-[13px] text-destructive">{OPTIMIZER_STATUS_INFEASIBLE_BOUNDS}</p>}
               {failedQuery && (
                 <div className="mt-2">

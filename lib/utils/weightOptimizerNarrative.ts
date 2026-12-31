@@ -216,6 +216,8 @@ export const OPTIMIZER_ACTION_MODIFY_IN_SETTINGS = 'Modifica i criteri';
 export const OPTIMIZER_REPORT_TITLE = 'Rapporto';
 export const OPTIMIZER_CONFLICTS_TITLE = 'Conflitti';
 export const OPTIMIZER_WARNINGS_TITLE = 'Avvisi';
+/** The read is held until the network is back: the window would otherwise look like it is loading for ever. */
+export const OPTIMIZER_WAITING_FOR_NETWORK = 'Nessuna connessione: il calcolo riparte da solo quando torna.';
 export const OPTIMIZER_LOADING_PROFILES = 'Carico i profili degli strumenti…';
 export const OPTIMIZER_STATUS_NO_CANDIDATES = 'Nessuno strumento acquistabile su cui calcolare i pesi.';
 export const OPTIMIZER_STATUS_INFEASIBLE_BOUNDS = 'I limiti minimi impostati superano da soli il 100%: nessun peso proponibile.';

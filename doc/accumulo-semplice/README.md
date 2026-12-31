@@ -494,7 +494,7 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 
 **Stato (2026-12-30)**: SP1 e SP2 su `main` (#418), SP3 (#422, conferma D-SP20–28), SP7 (#423, § 17). SP4 su `main` (#424):
 D-SP34–39 prese (34–38 confermate unendo la PR #424), review, ricontrollo e letture mirate di Codex fatti (§ 18), nessun bloccante aperto; giro sul Mac fatto il 30/12 insieme a quello di SP7 (un tetto alzato, Allocazione a 768). SP5 su `main` (#428), review
-saltata per scelta del proprietario, giro sul Mac da fare. SP6 in bozza (#430): review di Codex fatta e corretta (31/12, § 19), restano il ricontrollo delle correzioni e il giro sul Mac;
+saltata per scelta del proprietario, giro sul Mac da fare. SP6 in bozza (#430): review e ricontrollo di Codex fatti e corretti (31/12, § 19), resta il giro sul Mac;
 D-SP40–43 da confermare. Il solver non cambia: con lo stesso portafoglio inventato la finestra nuova dà gli stessi pesi della vecchia
 con l'importo vuoto, nei due modi e con tetto di tasse 0 e 500 €. Regole di
 area in [guide/accumulo.md](../guide/accumulo.md).
@@ -704,3 +704,12 @@ non cambia. I conti a mano sono in `__tests__/modelCalculation.test.ts`.
 | B3 «sono i pesi di «Partire da zero»» falso con un «Non vendere» | «il tetto di 1.000 € non limita le vendite» |
 | B4 lo scarto di un punto esatto letto come oltre | tolleranza per il rumore numerico |
 | Test che passavano senza la regola, commento del riquadro | corretti: righe uscenti, confine di un punto, casi con il solver vero, «Vendere poco», pesi salvati confrontati per strumento, scorrimento effettivo |
+
+**Ricontrollo** (31/12, su `3294c299`): chiusi i quattro bloccanti e gli altri rilievi, tranne un caso di B2. Pesi proposti e snapshot
+invariati. Due bloccanti nuovi, R1 e R2, e un avviso, R3, tutti nella presentazione, corretti dopo il ricontrollo e non riletti da Codex.
+
+| Rilievo | Correzione |
+| --- | --- |
+| R1 un gruppo sul tetto di 40,15% letto «40,2%, oltre il tetto di 40,1%» | `readCap`: prima il confronto alla precisione del tetto, poi le cifre; il tetto si stampa com'è scritto |
+| R2 copertura geografica dello 0,25% stampata «0%», 37,5% stampata «37%» | «(copertura dati 0,3%)», con un decimale e senza il rumore numerico; sotto 0,1% lo dice |
+| R3 senza rete la finestra diceva «Carico i profili…» senza fine | stato `offline`: «Nessuna connessione: il calcolo riparte da solo quando torna.» |

@@ -441,7 +441,12 @@ test.describe('Calcola il modello dai criteri › Vendere poco', () => {
     await expect(dialog.getByText('Profili strumenti · lettura fallita')).toBeVisible({ timeout: 60_000 });
     await expect(dialog.getByRole('button', { name: 'Salva il modello' })).toBeDisabled();
     failing = false;
+    // Offline the read is held, not running: the window says so and goes on by itself.
+    await page.context().setOffline(true);
     await dialog.getByRole('button', { name: 'Riprova' }).click();
+    await expect(dialog.getByText('Nessuna connessione: il calcolo riparte da solo quando torna.')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Salva il modello' })).toBeDisabled();
+    await page.context().setOffline(false);
     await expect(dialog.getByRole('region', { name: 'Risultato' })).toContainText(/Classi in banda/, { timeout: 60_000 });
     await expect(dialog.getByRole('button', { name: 'Salva il modello' })).toBeEnabled();
   });
