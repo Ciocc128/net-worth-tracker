@@ -46,15 +46,17 @@ pesi» (`weightsToSeedPositions` in `accumulationPlanUtils.ts`) apre un piano gi
   non lo offre più, perché ad avvicinarsi senza vendere ci pensa il piano. Più sotto in questa guida i modi hanno i nomi del motore:
   Ideale, Con vendite mirate, Raggiungibile.
 - Aprire la finestra è la richiesta: calcola subito e a ogni modifica, **dopo** aver letto il piano aperto (i suoi strumenti sono
-  candidati, e senza aspettarli il risultato cambierebbe da solo). Nessun importo da investire: la base è
+  candidati, e senza aspettarli il risultato cambierebbe da solo). Vale per ogni rilettura e per gli errori, anche dei profili
+  (`calculationReadState`): senza una lettura conclusa non ci sono pesi da salvare. Nessun importo da investire: la base è
   `allocableBaseEur`, la stessa di prima con il campo vuoto, usata anche da «Prova» dei criteri.
 - **Il risultato** (`buildCalculationResult`): una riga per criterio acceso. «Classi in banda» conta sulla banda **intera**, come
   ogni altro «N su M»; la metà banda del solver compare solo come frase (`OptimizerClassConstraint`). Geografia e sottocategorie
-  sono «come» il riferimento entro 1 punto. Conflitti e avvisi (`OptimizerNotices`) restano sempre visibili.
+  sono «come» il riferimento entro 1 punto **dentro la classe proposta**: `gapPp` del solver è misurato sul target della classe e non è una
+  composizione (`maxGapInClassPp`). Le classi si contano sul target effettivo, tolta la liquidità fissa. Conflitti e avvisi (`OptimizerNotices`) restano sempre visibili.
 - **La tabella** (`buildCalculationRows`): da zero in ordine di acquisto, chi esce in fondo; in «Vendere poco» nell'ordine dei pesi di
   oggi, perché le righe hanno la casella e non devono muoversi. Lì c'è la colonna «Tasse» («0,00 €» su una vendita in perdita, «—» sulle
   altre) e «Differenza» le cede il posto dove la colonna è stretta (container query, `e2e/allocation.mobile.spec.ts`).
-- Uno strumento bloccato resta nel calcolo al suo peso e fuori dal modello salvato: gli altri si salvano riportati a 100% e la frase lo dice.
+- Uno strumento bloccato resta nel calcolo al suo peso e fuori dal modello salvato. La frase «riportati a 100%» c'è ogni volta che salvare cambia i pesi mostrati (`savingRescales`).
 - «Salva il modello» sta nel piè, sempre in vista; «Crea un PAC con questi pesi» solo se nessun piano è aperto. «Modifica i criteri» chiude
   la finestra prima di aprire quella dei criteri: mai due modali.
 

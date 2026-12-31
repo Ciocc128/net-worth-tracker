@@ -457,10 +457,10 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | D-SP37 | Con un piano attivo «N su M» conta le classi con un target oggi, a fine piano o a fine piano con i pesi del modello: un insieme solo per tutto ciò che si confronta; una classe posseduta senza target si nomina a parte, senza stato né vendita, in Accumulo e in Bilanciamento | Contarla: con target 0 sarebbe quasi sempre fuori banda | presa 30/12 |
 | D-SP38 | Target, banda e stato di una riga sono quelli di fine piano; «oggi» è il portafoglio di adesso | Quelli di oggi: con un obiettivo di liquidità fisso in euro il target cambia durante il piano | presa 30/12 |
 | D-SP39 | Quote e importo accanto a «Registra»; «Segna eseguita» e «Salta» in un menu «⋯», solo sulle righe in ritardo, che stanno in cima con il titolo che dice se vendere o comprare | Tre pulsanti in fila: la riga non si legge. Vendita in ritardo in fondo: la rata conta già quei soldi. Menu su tutte le righe: toglie spazio ai nomi sul telefono, e in «Calendario» c'è già | presa 30/12 |
-| D-SP40 | «Calcola dai criteri» calcola all'apertura e a ogni modifica; nessun pulsante «Calcola» | Tenere «Calcola»: aprire la finestra è già la richiesta, e lo schizzo mostra subito il risultato. Costo: una lettura dei profili a ogni apertura, con la cache di un'ora | proposta 31/12 |
-| D-SP41 | «Classi in banda» conta sulla banda intera; geografia e sottocategorie sono «come» il riferimento entro 1 punto; oltre, si legge lo scarto massimo | Metà banda nel conteggio: un «N su M» diverso da tutte le altre pagine. Uguaglianza esatta: i pesi si muovono a mezzi punti | proposta 31/12 |
+| D-SP40 | «Calcola dai criteri» calcola all'apertura e a ogni modifica, solo su piano e profili letti fino in fondo; nessun pulsante «Calcola». Durante una nuova lettura o dopo un errore non ci sono pesi da salvare | Tenere «Calcola»: aprire la finestra è già la richiesta, e lo schizzo mostra subito il risultato. Costo: una lettura dei profili a ogni apertura, con la cache di un'ora | proposta 31/12 |
+| D-SP41 | «Classi in banda» conta sulla banda intera e sul target effettivo (tolta la liquidità fissa); geografia e sottocategorie sono «come» il riferimento entro 1 punto, misurato **dentro la classe proposta**; oltre, si legge lo scarto massimo; senza esposizione o senza dati lo dice, e con dati parziali scrive su quale quota confronta | Metà banda nel conteggio: un «N su M» diverso da tutte le altre pagine. Uguaglianza esatta: i pesi si muovono a mezzi punti | proposta 31/12 |
 | D-SP42 | «Partire da zero» ordina per acquisto più grande, chi esce dal modello in fondo; «Vendere poco» per peso di oggi | Un ordine solo per differenza: spuntando «Non vendere» le righe si sposterebbero sotto il dito | proposta 31/12 |
-| D-SP43 | Con uno strumento bloccato la tabella mostra i pesi del calcolo, e una frase dice che si salvano riportati a 100% | Mostrare i pesi salvati: la tabella non sarebbe più quella del calcolo di prima, che D-SP6 chiede identico | proposta 31/12 |
+| D-SP43 | La tabella mostra i pesi del calcolo; quando salvarli li cambia (uno strumento bloccato, o mezzi punti che non sommano a 100) una frase dice che si salvano riportati a 100% | Mostrare i pesi salvati: la tabella non sarebbe più quella del calcolo di prima, che D-SP6 chiede identico | proposta 31/12 |
 
 ## 9. Difetti di oggi da chiudere qui
 
@@ -494,7 +494,7 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 
 **Stato (2026-12-30)**: SP1 e SP2 su `main` (#418), SP3 (#422, conferma D-SP20–28), SP7 (#423, § 17). SP4 su `main` (#424):
 D-SP34–39 prese (34–38 confermate unendo la PR #424), review, ricontrollo e letture mirate di Codex fatti (§ 18), nessun bloccante aperto; giro sul Mac fatto il 30/12 insieme a quello di SP7 (un tetto alzato, Allocazione a 768). SP5 su `main` (#428), review
-saltata per scelta del proprietario, giro sul Mac da fare. SP6: codice e test scritti (31/12), review di Codex e giro sul Mac da fare;
+saltata per scelta del proprietario, giro sul Mac da fare. SP6 in bozza (#430): review di Codex fatta e corretta (31/12, § 19), restano il ricontrollo delle correzioni e il giro sul Mac;
 D-SP40–43 da confermare. Il solver non cambia: con lo stesso portafoglio inventato la finestra nuova dà gli stessi pesi della vecchia
 con l'importo vuoto, nei due modi e con tetto di tasse 0 e 500 €. Regole di
 area in [guide/accumulo.md](../guide/accumulo.md).
@@ -687,3 +687,20 @@ corretti dopo e chiusi dall'ultima lettura, sotto.
 
 **Fuori da SP4**: senza un piano attivo Bilanciamento si comporta come prima, quindi una classe posseduta con target 0 può ancora
 annunciare una vendita, la banda di prova decide ancora la frase sulla vendita e l'importo è quello teorico, non quello delle quote intere. La prima e l'ultima valgono anche per le email.
+
+## 19. Review del codice di SP6 (Codex, 31/12/2026)
+
+Su `25b91130`: «approvabile con correzioni», 4 bloccanti (D1, D2, D3, B1), tutti riprodotti e accolti con gli altri rilievi. Il solver
+non cambia. I conti a mano sono in `__tests__/modelCalculation.test.ts`.
+
+| Rilievo | Correzione |
+| --- | --- |
+| D1 dopo un errore, o mentre il piano si rilegge, si salvavano pesi calcolati senza i suoi strumenti | `calculationReadState`: si calcola solo su una lettura riuscita e conclusa; altrimenti niente pesi né salvataggio, e l'errore del piano ha il suo «Riprova» |
+| B1 lo stesso con i profili in cache e in aggiornamento, o dopo un errore | stessa regola |
+| D2 con 1.000 € di liquidità fissa su 10.000 € la finestra diceva «1 su 2» invece di «0 su 2» | il conteggio usa `resolveTargetPct`, la regola delle altre pagine |
+| D3 scarti misurati sul target della classe: 8 pp invece di 40; «come Indice» senza dati | `maxGapInClassPp` riporta lo scarto alla classe proposta; «nessuna esposizione», «dati mancanti» o la quota con dati |
+| D4 «gli altri pesi si salvano riportati a 100%» senza altri pesi | `savingRescales`: la frase c'è solo se salvare cambia i pesi; copre anche 49,5 + 50 salvati 49,75 + 50,25, che Codex aveva lasciato da decidere |
+| B2 40% contro un tetto di 39,96% letto «come il tetto» | confronto prima dell'arrotondamento, con i decimali che servono |
+| B3 «sono i pesi di «Partire da zero»» falso con un «Non vendere» | «il tetto di 1.000 € non limita le vendite» |
+| B4 lo scarto di un punto esatto letto come oltre | tolleranza per il rumore numerico |
+| Test che passavano senza la regola, commento del riquadro | corretti: righe uscenti, confine di un punto, casi con il solver vero, «Vendere poco», pesi salvati confrontati per strumento, scorrimento effettivo |
