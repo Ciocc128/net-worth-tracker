@@ -353,6 +353,7 @@ test.describe('Strategia e la catena dei pesi (RU8)', () => {
 test.describe('Calcola il modello dai criteri › Vendere poco', () => {
   const FIRESTORE = 'http://127.0.0.1:8080/v1/projects/demo-net-worth/databases/(default)/documents';
   const SETTINGS_URL = `${FIRESTORE}/assetAllocationTargets/test-user-1?updateMask.fieldPaths=idealAllocation`;
+  const PROFILES_ROUTE = '**/api/portfolio/instrument-profiles?*';
   const HEADERS = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 
   test.beforeAll(async () => {
@@ -379,6 +380,12 @@ test.describe('Calcola il modello dai criteri › Vendere poco', () => {
   });
 
   test('cap 0 sells nothing taxed; «Non vendere» takes a row out of sale', async ({ page }) => {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route(PROFILES_ROUTE, async (route) => {
+      await released;
+      await route.continue();
+    });
     await openStrategia(page);
     const tile = page.locator('section[aria-label="Portafoglio modello"]');
     await tile.getByRole('button', { name: 'Calcola dai criteri' }).click();
@@ -388,12 +395,17 @@ test.describe('Calcola il modello dai criteri › Vendere poco', () => {
     // D-SP6: two ways, no amount, and the result is there without asking.
     await expect(dialog.getByRole('radio')).toHaveText(['Partire da zero', 'Vendere poco']);
     await expect(dialog.getByRole('textbox')).toHaveCount(0);
+    // The rows are there while the first read is still held back (§9.3), and nothing can be saved on them.
+    await expect(dialog.locator('tbody tr', { has: page.getByText('Bitcoin', { exact: true }) })).toBeVisible();
+    await expect(dialog.getByText('Carico i profili degli strumenti…')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Salva il modello' })).toBeDisabled();
+    release();
     await expect(dialog.getByRole('region', { name: 'Risultato' })).toContainText(/Classi in banda\s*\d+ su \d+/, { timeout: 60_000 });
 
     await dialog.getByRole('radio', { name: 'Vendere poco' }).click();
     await expect(dialog.getByLabel('Tasse massime (€)')).toBeVisible();
 
-    // The rows are there before the calculation answers (§9.3), each with its box; Apple's is forced.
+    // Each row has its box; Apple's is forced.
     const row = (name: string) => dialog.locator('tbody tr', { has: page.getByText(name, { exact: true }) });
     await expect(row('Bitcoin')).toBeVisible();
     await expect(row('Apple Inc.').getByRole('checkbox')).toBeDisabled();
@@ -410,7 +422,7 @@ test.describe('Calcola il modello dai criteri › Vendere poco', () => {
 
     // A cap no sale reaches: Bitcoin is sold, with its tax on the row.
     await dialog.getByLabel('Tasse massime (€)').fill('100000');
-    await expect(dialog.getByText(/il tetto di 100\.000\s€ non serve/)).toBeVisible();
+    await expect(dialog.getByText(/il tetto di 100\.000\s€ non limita le vendite/)).toBeVisible();
     await expect(taxCell('Bitcoin')).not.toHaveText('—');
     await expect(taxCell('Bitcoin')).not.toHaveText(/^0,00/);
 
@@ -418,6 +430,20 @@ test.describe('Calcola il modello dai criteri › Vendere poco', () => {
     await row('Bitcoin').getByRole('checkbox').click();
     await expect(row('Bitcoin').getByRole('checkbox')).toBeChecked();
     await expect(taxCell('Bitcoin')).toHaveText('—');
+  });
+
+  test('a failed read of the profiles offers no weights to save, and a retry does', async ({ page }) => {
+    let failing = true;
+    await page.route(PROFILES_ROUTE, (route) => (failing ? route.fulfill({ status: 500, body: '{}' }) : route.continue()));
+    await openStrategia(page);
+    await page.locator('section[aria-label="Portafoglio modello"]').getByRole('button', { name: 'Calcola dai criteri' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Calcola il modello dai criteri' });
+    await expect(dialog.getByText('Profili strumenti · lettura fallita')).toBeVisible({ timeout: 60_000 });
+    await expect(dialog.getByRole('button', { name: 'Salva il modello' })).toBeDisabled();
+    failing = false;
+    await dialog.getByRole('button', { name: 'Riprova' }).click();
+    await expect(dialog.getByRole('region', { name: 'Risultato' })).toContainText(/Classi in banda/, { timeout: 60_000 });
+    await expect(dialog.getByRole('button', { name: 'Salva il modello' })).toBeEnabled();
   });
 
   test('«Modifica i criteri» gives way to the criteria; saving writes the weights it announces', async ({ page }) => {
@@ -442,23 +468,36 @@ test.describe('Calcola il modello dai criteri › Vendere poco', () => {
       // One instrument of the fixture is frozen: it stays out, the others are saved rescaled to 100, and the window says both.
       const note = await dialog.getByText(/resta fuori: .*Nel modello gli altri pesi si salvano riportati a 100%\./).textContent();
       const rows = await dialog.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => ({ name: tr.children[0].textContent!.trim(), pct: tr.children[2].textContent!.trim() })));
-      const kept = rows.filter((row) => !note!.includes(`${row.name} resta fuori`)).map((row) => Number(row.pct.replace('%', '').replace(',', '.')));
+      const shown = new Map(rows.map((row) => [row.name, Number(row.pct.replace('%', '').replace(',', '.'))]));
+      const kept = [...shown].filter(([name]) => !note!.includes(`${name} resta fuori`));
       expect(kept).toHaveLength(rows.length - 1);
-      const keptTotal = kept.reduce((sum, pct) => sum + pct, 0);
-      const expected = kept.filter((pct) => pct > 0).map((pct) => (pct / keptTotal) * 100).sort((a, b) => a - b);
+      const keptTotal = kept.reduce((sum, [, pct]) => sum + pct, 0);
       await dialog.getByRole('button', { name: 'Salva il modello' }).click();
       await expect(dialog).toHaveCount(0);
+      type Weight = { mapValue: { fields: Record<string, { stringValue?: string; integerValue?: string; doubleValue?: number }> } };
       const after = (await (await fetch(MODEL_URL, { headers: HEADERS })).json()) as {
-        fields: { origin: { stringValue: string }; optimizerSnapshot: { mapValue: { fields: { mode: { stringValue: string } } } }; weights: { arrayValue: { values: Array<{ mapValue: { fields: { targetPercentage: { integerValue?: string; doubleValue?: number } } } }> } } };
+        fields: { origin: { stringValue: string }; weights: { arrayValue: { values: Weight[] } }; optimizerSnapshot: { mapValue: { fields: { mode: { stringValue: string }; weights: { arrayValue: { values: Weight[] } } } } } };
       };
+      const snapshot = after.fields.optimizerSnapshot.mapValue.fields;
       expect(after.fields.origin.stringValue).toBe('optimizer');
-      expect(after.fields.optimizerSnapshot.mapValue.fields.mode.stringValue).toBe('ideal');
-      const written = after.fields.weights.arrayValue.values
-        .map(({ mapValue: { fields } }) => Number(fields.targetPercentage.integerValue ?? fields.targetPercentage.doubleValue))
-        .filter((pct) => pct > 0);
-      written.sort((a, b) => a - b);
-      expect(written).toHaveLength(expected.length);
-      written.forEach((pct, i) => expect(Math.abs(pct - expected[i]), `weight ${i}`).toBeLessThanOrEqual(0.05));
+      expect(snapshot.mode.stringValue).toBe('ideal');
+      // By instrument, never by size alone: two weights swapped would add up the same.
+      const byName = async (weights: Weight[], idField: string, pctField: string) =>
+        new Map(
+          await Promise.all(
+            weights.map(async ({ mapValue: { fields } }) => {
+              const asset = (await (await fetch(`${FIRESTORE}/assets/${fields[idField].stringValue}`, { headers: HEADERS })).json()) as { fields: { name: { stringValue: string } } };
+              return [asset.fields.name.stringValue, Number(fields[pctField].integerValue ?? fields[pctField].doubleValue)] as const;
+            }),
+          ),
+        );
+      const written = await byName(after.fields.weights.arrayValue.values, 'assetId', 'targetPercentage');
+      for (const [name, pct] of kept) expect(Math.abs((written.get(name) ?? 0) - (pct / keptTotal) * 100), name).toBeLessThanOrEqual(0.05);
+      expect([...written.keys()].filter((name) => !kept.some(([keptName]) => keptName === name))).toEqual([]);
+      // The snapshot keeps the calculation as it was shown, the frozen instrument included.
+      const calculated = await byName(snapshot.weights.arrayValue.values, 'key', 'proposedPct');
+      expect([...calculated.keys()].sort()).toEqual([...shown.keys()].sort());
+      for (const [name, pct] of shown) expect(Math.abs(calculated.get(name)! - pct), name).toBeLessThanOrEqual(0.05);
     } finally {
       await fetch(MODEL_URL, saved ? { method: 'PATCH', headers: HEADERS, body: JSON.stringify({ fields: saved }) } : { method: 'DELETE', headers: HEADERS });
     }

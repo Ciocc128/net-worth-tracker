@@ -221,6 +221,7 @@ export const OPTIMIZER_STATUS_NO_CANDIDATES = 'Nessuno strumento acquistabile su
 export const OPTIMIZER_STATUS_INFEASIBLE_BOUNDS = 'I limiti minimi impostati superano da soli il 100%: nessun peso proponibile.';
 export const OPTIMIZER_MODE_ARIA_LABEL = 'Come arrivarci';
 export const OPTIMIZER_PROFILES_FAILURE_SUBJECT = 'Profili strumenti';
+export const OPTIMIZER_PLAN_FAILURE_SUBJECT = 'Piano di accumulo';
 export const OPTIMIZER_PROFILES_FAILURE_CONSEQUENCE = 'il calcolo non può partire';
 
 // ---------------------------------------------------------------------------
@@ -240,7 +241,9 @@ export interface OptimizerSnapshotSummary {
 export const IDEAL_COMPOSITION_TITLE = 'Calcola il modello dai criteri';
 export const IDEAL_COMPOSITION_RESULT_TITLE = 'Risultato';
 export const IDEAL_COMPOSITION_ACTION_CREATE_PAC = 'Crea un PAC con questi pesi';
-export const IDEAL_COMPOSITION_RESCALE_NOTE = 'Nel modello gli altri pesi si salvano riportati a 100%.';
+/** After what the model leaves out; alone, when the calculation's half points do not add up to 100. */
+export const IDEAL_COMPOSITION_RESCALE_OTHERS_NOTE = 'Nel modello gli altri pesi si salvano riportati a 100%.';
+export const IDEAL_COMPOSITION_RESCALE_NOTE = 'Nel modello questi pesi si salvano riportati a 100%.';
 /** Beside the buttons, while a plan is running: saving the model does not touch it. */
 export const IDEAL_COMPOSITION_PLAN_NOTE = 'Dopo il salvataggio, Accumulo ti mostra come cambierebbe il piano.';
 
@@ -269,7 +272,7 @@ function wholeEuro(value: number): string {
 
 /**
  * The total line under the table (targeted ATE §9.5): «Vendi 8.213 €, paghi circa 494 € di tasse
- * (tetto 500 €).» when the cap binds, «…: sono i pesi di «Partire da zero», il tetto di 1.000 € non serve.» when it
+ * (tetto 500 €).» when the cap binds, «…: il tetto di 1.000 € non limita le vendite.» when it
  * does not, «Nessuna vendita…» when nothing is sold — and, first, the tax the Impostazioni limits
  * force when it exceeds the cap (owner's call, 2026-09-27).
  */
@@ -279,7 +282,8 @@ export function describeTargetedSaleTotal(sale: OptimizerSaleReport): string {
   if (sale.minTaxEur > sale.taxCapEur + SALE_NOISE_EUR) {
     return `I limiti nei criteri obbligano a pagare almeno ${wholeEuro(sale.minTaxEur)} di tasse, oltre il tetto di ${wholeEuro(sale.taxCapEur)}: ${sold.charAt(0).toLowerCase()}${sold.slice(1)}.`;
   }
-  if (!sale.capBinding) return `${sold}: sono i pesi di «Partire da zero», il tetto di ${wholeEuro(sale.taxCapEur)} non serve.`;
+  // Not «the weights of Partire da zero»: the «Non vendere» locks can keep them apart with the cap out of play.
+  if (!sale.capBinding) return `${sold}: il tetto di ${wholeEuro(sale.taxCapEur)} non limita le vendite.`;
   return `${sold} (tetto ${wholeEuro(sale.taxCapEur)}).`;
 }
 

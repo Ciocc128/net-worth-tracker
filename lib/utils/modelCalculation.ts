@@ -3,11 +3,29 @@
  * calculation, the result in one row per criterion and the rows of the weights table. Pure: the solver is
  * `weightOptimizer.ts`, the words of its conflicts and warnings are `weightOptimizerNarrative.ts`.
  */
-import type { Asset } from '@/types/assets';
+import type { Asset, AssetAllocationTarget, AssetClass } from '@/types/assets';
 import type { ObjectiveReport, OptimizerResult } from './weightOptimizer';
 import { ASSET_CLASS_LABELS, bandForTarget, isWithinBand, resolveAllocationRole, type RebalanceBand } from './allocationUtils';
+import { resolveTargetPct } from './accumulationPlanUtils';
 import { cachedFormatCurrencyEUR, formatNumberIt, formatPercentageIt } from './formatters';
 import { formatObjectiveAchieved, formatObjectiveTarget } from './weightOptimizerNarrative';
+
+/** One read of the calculation, as React Query tells it. */
+export interface CalculationRead {
+  isSuccess: boolean;
+  isError: boolean;
+  fetchStatus: 'fetching' | 'paused' | 'idle';
+}
+
+/**
+ * Whether a read can be calculated on. Data still being re-read, or left over from a read that then failed, are not
+ * enough: a plan or a profile that changes under the window would change the weights with nobody touching a field.
+ */
+export function calculationReadState(read: CalculationRead): 'ready' | 'reading' | 'failed' {
+  if (read.fetchStatus !== 'idle') return 'reading';
+  if (read.isError) return 'failed';
+  return read.isSuccess ? 'ready' : 'reading';
+}
 
 /** What the weights are a share of: the tradable and frozen instruments worth something. Nothing is added to it (D-SP6). */
 export function allocableBaseEur(assets: readonly Asset[], valueOf: (asset: Asset) => number): number {
@@ -28,21 +46,43 @@ export interface CalculationResultRow {
 
 /** A sub-category or an area this close to its target, in points, is where the criterion wants it: weights move by half a point. */
 const NEAR_TARGET_PP = 1;
+/** Float noise: a gap of one point computed as 1,0000000000000009, an exposure of 1e-15. */
+const NOISE = 1e-6;
 
-function maxGapPp(objectives: ObjectiveReport[]): number {
-  return Math.max(...objectives.map((objective) => Math.abs(objective.gapPp)));
+/**
+ * The largest gap of a second-level criterion, in points OF THE CLASS as proposed. The solver's `gapPp` is measured on the
+ * class TARGET (`100·(f − r·e)/T`), which is not a composition when the class misses it: scaled by T/E it is. For the
+ * geography E is only the part with data. `null` = nothing to compare: the class is not held, or no data covers it.
+ */
+function maxGapInClassPp(gaps: ObjectiveReport[], classObjective: ObjectiveReport | undefined, coveredShare = 1): number | null {
+  const coveredPct = (classObjective?.achievedValue ?? 0) * coveredShare;
+  if (!classObjective || coveredPct <= NOISE) return null;
+  return Math.max(...gaps.map((objective) => Math.abs(objective.gapPp))) * (classObjective.targetValue / coveredPct);
 }
+
+const NO_EXPOSURE = 'nessuna esposizione';
+const isNear = (gapPp: number) => gapPp <= NEAR_TARGET_PP + NOISE;
 
 /**
  * One row per criterion that is on: classes in band, leverage, second level (a row per class), geography, group caps. The classes are
- * counted against the WHOLE band, as every other «N su M»; the solver's half band is said apart, only when it is not met.
+ * counted against the WHOLE band and the EFFECTIVE target (a fixed cash amount set aside first), as every other «N su M»; the
+ * solver's half band is said apart, only when it is not met.
  */
-export function buildCalculationResult(objectives: ObjectiveReport[], band: RebalanceBand, referenceIndexLabel: string | null): CalculationResultRow[] {
+export function buildCalculationResult(
+  objectives: ObjectiveReport[],
+  band: RebalanceBand,
+  referenceIndexLabel: string | null,
+  targets: AssetAllocationTarget,
+  baseEur: number,
+): CalculationResultRow[] {
   const rows: CalculationResultRow[] = [];
 
-  const classes = objectives.filter((objective) => objective.kind === 'class' && objective.targetValue > 0);
+  const classObjectives = new Map(objectives.filter((objective) => objective.kind === 'class').map((objective) => [objective.id, objective]));
+  const classes = [...classObjectives.values()]
+    .map((objective) => ({ achievedPct: objective.achievedValue, targetPct: resolveTargetPct(objective.id.split(':')[1] as AssetClass, targets, baseEur) }))
+    .filter((entry) => entry.targetPct > 0);
   if (classes.length > 0) {
-    const inBand = classes.filter((objective) => isWithinBand(objective.gapPp, bandForTarget(band, objective.targetValue))).length;
+    const inBand = classes.filter((entry) => isWithinBand(entry.achievedPct - entry.targetPct, bandForTarget(band, entry.targetPct))).length;
     rows.push({ id: 'classes', label: 'Classi in banda', value: `${inBand} su ${classes.length}`, missed: inBand < classes.length });
   }
 
@@ -59,11 +99,11 @@ export function buildCalculationResult(objectives: ObjectiveReport[], band: Reba
     factorsByClass.set(assetClass, [...(factorsByClass.get(assetClass) ?? []), objective]);
   }
   for (const [assetClass, factors] of factorsByClass) {
-    const gap = maxGapPp(factors);
+    const gap = maxGapInClassPp(factors, classObjectives.get(`class:${assetClass}`));
     rows.push({
       id: `factor:${assetClass}`,
       label: `Sottocategorie di ${ASSET_CLASS_LABELS[assetClass] ?? assetClass}`,
-      value: gap <= NEAR_TARGET_PP ? 'come i target' : `scarto max ${formatNumberIt(gap, 1)} pp`,
+      value: gap === null ? NO_EXPOSURE : isNear(gap) ? 'come i target' : `scarto max ${formatNumberIt(gap, 1)} pp`,
       missed: false,
     });
   }
@@ -71,13 +111,20 @@ export function buildCalculationResult(objectives: ObjectiveReport[], band: Reba
   const areas = objectives.filter((objective) => objective.kind === 'geo');
   if (areas.length > 0) {
     const reference = referenceIndexLabel ?? "l'indice scelto";
-    const gap = maxGapPp(areas);
-    rows.push({ id: 'geo', label: 'Geografia', value: gap <= NEAR_TARGET_PP ? `come ${reference}` : `scarto max ${formatNumberIt(gap, 1)} pp da ${reference}`, missed: false });
+    const equity = classObjectives.get('class:equity');
+    const coveragePct = areas[0].coveragePct ?? 100;
+    const gap = maxGapInClassPp(areas, equity, coveragePct / 100);
+    // Part of the equity without data: the comparison is on the rest, and says so.
+    const scope = coveragePct < 99.5 ? `, sul ${formatPercentageIt(coveragePct, 0)} con dati` : '';
+    const value =
+      gap === null
+        ? (equity?.achievedValue ?? 0) <= NOISE ? NO_EXPOSURE : 'dati mancanti'
+        : `${isNear(gap) ? `come ${reference}` : `scarto max ${formatNumberIt(gap, 1)} pp da ${reference}`}${scope}`;
+    rows.push({ id: 'geo', label: 'Geografia', value, missed: false });
   }
 
   for (const objective of objectives.filter((entry) => entry.kind === 'group')) {
-    const achieved = trimPct(objective.achievedValue);
-    const cap = trimPct(objective.targetValue);
+    const { achieved, cap } = capFigures(objective.achievedValue, objective.targetValue);
     const over = achieved !== cap && objective.achievedValue > objective.targetValue;
     rows.push({
       id: objective.id,
@@ -89,10 +136,25 @@ export function buildCalculationResult(objectives: ObjectiveReport[], band: Reba
   return rows;
 }
 
-/** «20%», «39,1%»: a decimal only when there is one. */
-export function trimPct(value: number): string {
-  const rounded = Math.round(value * 10) / 10;
-  return formatPercentageIt(rounded, Number.isInteger(rounded) ? 0 : 1);
+/** «20%», «39,1%»: only the decimals there are, up to `maxDecimals`. */
+export function trimPct(value: number, maxDecimals = 1): string {
+  const rounded = Number(value.toFixed(maxDecimals));
+  let decimals = 0;
+  while (decimals < maxDecimals && Number(rounded.toFixed(decimals)) !== rounded) decimals += 1;
+  return formatPercentageIt(rounded, decimals);
+}
+
+/** A weight and its cap with enough decimals to tell them apart: a cap is written with up to four («39,96%»). */
+function capFigures(achievedPct: number, capPct: number): { achieved: string; cap: string } {
+  let decimals = 1;
+  while (decimals < 4 && trimPct(achievedPct, decimals) === trimPct(capPct, decimals)) decimals += 1;
+  return { achieved: trimPct(achievedPct, decimals), cap: trimPct(capPct, decimals) };
+}
+
+/** Whether saving changes the weights on screen: what the model keeps is always rescaled to 100%. */
+export function savingRescales(keptPct: readonly number[]): boolean {
+  const total = keptPct.reduce((sum, pct) => sum + pct, 0);
+  return total > 0 && Math.abs(total - 100) > 0.05;
 }
 
 export interface CalculationWeightRow {

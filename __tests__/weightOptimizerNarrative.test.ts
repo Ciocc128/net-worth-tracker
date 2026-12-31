@@ -169,9 +169,9 @@ describe('the targeted mode, «Vendere poco» (targeted ATE §9)', () => {
     expect(plain(describeTargetedSaleTotal(sale()))).toBe('Vendi 18.213 €, paghi circa 494 € di tasse (tetto 500 €).');
   });
 
-  it('says it is «Partire da zero» when the cap does not bind', () => {
+  it('says the cap is out of play when it does not bind', () => {
     expect(plain(describeTargetedSaleTotal(sale({ capBinding: false, soldEur: 23078, taxEur: 876, taxCapEur: 10000 })))).toBe(
-      'Vendi 23.078 €, paghi circa 876 € di tasse: sono i pesi di «Partire da zero», il tetto di 10.000 € non serve.'
+      'Vendi 23.078 €, paghi circa 876 € di tasse: il tetto di 10.000 € non limita le vendite.'
     );
   });
 

@@ -169,7 +169,12 @@ test.describe('Calcola il modello dai criteri › Vendere poco a 390px', () => {
     // D-SP6: the save is on screen whatever the body scrolls to.
     const save = dialog.getByRole('button', { name: 'Salva il modello' });
     await expect(save).toBeInViewport({ ratio: 1 });
-    await dialog.locator('tbody tr').last().scrollIntoViewIfNeeded();
+    const scrolled = await dialog.locator('table').evaluate((table) => {
+      const body = table.closest('.overflow-y-auto') as HTMLElement;
+      body.scrollTop = body.scrollHeight;
+      return body.scrollTop;
+    });
+    expect(scrolled, 'the body is longer than the screen and did scroll').toBeGreaterThan(0);
     await expect(save).toBeInViewport({ ratio: 1 });
     expect((await save.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });

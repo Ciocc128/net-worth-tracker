@@ -10,8 +10,8 @@
  * change it: «Calcola dai criteri» (`IdealCompositionDialog`, which saves its result), «Scrivi i pesi a mano»
  * (`ModelEditDialog`), «Aggiungi strumento da valutare» (`AssetDialog` in the empty mode, D7) and, from
  * the calculation, «Crea un PAC con questi pesi» — it chooses between that dialog and
- * `AccumulationPlanDialog` so two modals are never stacked. No calculation and no network call before
- * the reader asks.
+ * `AccumulationPlanDialog` so two modals are never stacked. The tile itself calculates nothing: opening that
+ * window does.
  */
 import { DELETED_INSTRUMENT_LABEL } from '@/lib/utils/accumulationNarrative';
 import { runGuarded } from '@/lib/utils/runGuarded';

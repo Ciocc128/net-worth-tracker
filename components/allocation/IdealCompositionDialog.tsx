@@ -15,7 +15,7 @@
 import { useMemo, useState, type MouseEvent } from 'react';
 import Link from 'next/link';
 import type { Asset, AssetAllocationTarget, AssetClass, IdealAllocationSettings } from '@/types/assets';
-import { allocableBaseEur, buildCalculationResult, buildCalculationRows, formatCalculationDiff, trimPct } from '@/lib/utils/modelCalculation';
+import { allocableBaseEur, buildCalculationResult, buildCalculationRows, calculationReadState, formatCalculationDiff, savingRescales, trimPct } from '@/lib/utils/modelCalculation';
 import type { PlanPosition, PlanDisposal, OptimizerSnapshot } from '@/types/accumulationPlan';
 import { resolveAllocationRole, type RebalanceBand } from '@/lib/utils/allocationUtils';
 import {
@@ -54,6 +54,7 @@ import {
   IDEAL_COMPOSITION_LOCK_UNKNOWN_BASIS,
   IDEAL_COMPOSITION_PLAN_NOTE,
   IDEAL_COMPOSITION_RESCALE_NOTE,
+  IDEAL_COMPOSITION_RESCALE_OTHERS_NOTE,
   IDEAL_COMPOSITION_RESULT_TITLE,
   IDEAL_COMPOSITION_TAX_CAP_LABEL,
   IDEAL_COMPOSITION_TITLE,
@@ -71,6 +72,7 @@ import {
   OPTIMIZER_MODE_ARIA_LABEL,
   OPTIMIZER_MODE_LABELS,
   OPTIMIZER_MODE_READINGS,
+  OPTIMIZER_PLAN_FAILURE_SUBJECT,
   OPTIMIZER_PROFILES_FAILURE_CONSEQUENCE,
   OPTIMIZER_PROFILES_FAILURE_SUBJECT,
   OPTIMIZER_SPECIFIC_ASSETS_NOTE,
@@ -167,6 +169,7 @@ export function IdealCompositionDialog({
 
   // AL10: an open plan's instruments, even at 0 shares, are candidates beside the model's.
   const plansQuery = useAccumulationPlans(ownerId);
+  const plansState = calculationReadState(plansQuery);
   const openPlan = selectOpenPlan(plansQuery.data);
   const evaluateAssetIds = useMemo(() => new Set([...(model?.weights ?? []).flatMap((w) => groupMembers(w)), ...planMemberAssetIds(openPlan)]), [model, openPlan]);
   const standalone = useMemo(
@@ -175,10 +178,11 @@ export function IdealCompositionDialog({
   );
   const candidateAssetIds = useMemo(() => standalone.positions.map((p) => p.buyAssetId), [standalone.positions]);
   // The plan's instruments are candidates: calculating before it is read would answer twice, with different weights.
-  const profilesQuery = useInstrumentProfiles(plansQuery.isLoading ? undefined : ownerId, candidateAssetIds);
+  const profilesQuery = useInstrumentProfiles(plansState === 'ready' ? ownerId : undefined, candidateAssetIds);
+  const readState = plansState === 'ready' ? calculationReadState(profilesQuery) : plansState;
 
   const result: OptimizerResult | null = useMemo(() => {
-    if (plansQuery.isLoading || !profilesQuery.data) return null;
+    if (readState !== 'ready' || !profilesQuery.data) return null;
     const profilesByTicker = new Map(Object.entries(profilesQuery.data.profiles));
     return runOptimizer({
       positions: standalone.positions,
@@ -199,7 +203,7 @@ export function IdealCompositionDialog({
     });
   }, [
     band,
-    plansQuery.isLoading,
+    readState,
     profilesQuery.data,
     standalone,
     assetsById,
@@ -241,8 +245,14 @@ export function IdealCompositionDialog({
     ...(w.memberAssetIds ? { memberAssetIds: w.memberAssetIds } : {}),
   }));
   // The table shows the calculation's weights; what is left out is redistributed on saving, and the note says so.
-  const exclusionNote =
-    modelFit && modelFit.excluded.length > 0 ? `${describeModelExclusions(modelFit.excluded, labelOf)} ${IDEAL_COMPOSITION_RESCALE_NOTE}` : '';
+  const isExcluded = (modelFit?.excluded.length ?? 0) > 0;
+  const rescales = savingRescales(keptWeights.map((kept) => result?.weights.find((w) => w.key === kept.key)?.proposedPct ?? 0));
+  const savingNote = [
+    modelFit && isExcluded ? describeModelExclusions(modelFit.excluded, labelOf) : '',
+    rescales ? (isExcluded ? IDEAL_COMPOSITION_RESCALE_OTHERS_NOTE : IDEAL_COMPOSITION_RESCALE_NOTE) : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   const buildSnapshot = (computed: OptimizerResult): OptimizerSnapshot => ({
     computedAt: new Date(),
@@ -291,9 +301,11 @@ export function IdealCompositionDialog({
   const okResult = result?.status === 'ok' ? result : null;
   const saleByKey = new Map(okResult?.sale?.perCandidate.map((p) => [p.key, p]) ?? []);
   const referenceIndexLabel = idealAllocation.geography?.enabled ? (INDEX_PROFILES[idealAllocation.geography.referenceIndexId]?.label ?? null) : null;
-  const resultRows = okResult ? buildCalculationResult(okResult.objectives, band, referenceIndexLabel) : [];
-  const noCandidates = standalone.positions.length === 0 || result?.status === 'no_candidates';
-  const calculating = !noCandidates && !result && !profilesQuery.isError;
+  const resultRows = okResult ? buildCalculationResult(okResult.objectives, band, referenceIndexLabel, targets, baseEur) : [];
+  // Known only once the plan is read: its instruments are candidates too.
+  const noCandidates = (plansState === 'ready' && standalone.positions.length === 0) || result?.status === 'no_candidates';
+  const failedQuery = noCandidates || readState !== 'failed' ? null : plansState === 'failed' ? plansQuery : profilesQuery;
+  const calculating = !noCandidates && !failedQuery && !result;
 
   // The rows stand before the calculation answers, so a «Non vendere» can be ticked at once (targeted ATE §9.3).
   const tableRows = buildCalculationRows(
@@ -397,7 +409,7 @@ export function IdealCompositionDialog({
   // A plan whose months are over is still «active» until it is closed, and Accumulo has nothing to change in it.
   const planRuns = openPlan?.status === 'active' && !isPlanDone(openPlan, monthIndexOf(openPlan, toMonthKey(today)));
   // Only where the plans were read and none is open: an account keeps one plan at a time.
-  const offersPac = plansQuery.isSuccess && !openPlan;
+  const offersPac = plansState === 'ready' && !openPlan;
 
   return (
     <ResponsiveModal
@@ -462,13 +474,13 @@ export function IdealCompositionDialog({
               {noCandidates && <p className="mt-2 text-[13px] text-foreground">{OPTIMIZER_STATUS_NO_CANDIDATES}</p>}
               {calculating && <p className="mt-2 text-[13px] text-muted-foreground">{OPTIMIZER_LOADING_PROFILES}</p>}
               {result?.status === 'infeasible_bounds' && <p className="mt-2 text-[13px] text-destructive">{OPTIMIZER_STATUS_INFEASIBLE_BOUNDS}</p>}
-              {profilesQuery.isError && !result && (
+              {failedQuery && (
                 <div className="mt-2">
                   <ErrorNotice
                     compact
-                    onRetry={() => void profilesQuery.refetch()}
+                    onRetry={() => void failedQuery.refetch()}
                     notice={describeReadFailure({
-                      subject: OPTIMIZER_PROFILES_FAILURE_SUBJECT,
+                      subject: failedQuery === plansQuery ? OPTIMIZER_PLAN_FAILURE_SUBJECT : OPTIMIZER_PROFILES_FAILURE_SUBJECT,
                       consequence: OPTIMIZER_PROFILES_FAILURE_CONSEQUENCE,
                       canRetry: true,
                     })}
@@ -499,7 +511,7 @@ export function IdealCompositionDialog({
           {/* A second container: the table looks at its own column, not at the window. */}
           <div className="@container min-w-0 @[760px]:col-start-2 @[760px]:row-span-2 @[760px]:row-start-1">
             {tableRows.length > 0 && weightsTable}
-            {exclusionNote && <p className="mt-3 text-[12px] text-muted-foreground">{exclusionNote}</p>}
+            {savingNote && <p className="mt-3 text-[12px] text-muted-foreground">{savingNote}</p>}
             {okResult && keptWeights.length === 0 && <p className="mt-3 text-[12px] text-muted-foreground">{MODEL_NO_TRADABLE_INSTRUMENTS}</p>}
           </div>
 
