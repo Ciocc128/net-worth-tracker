@@ -5,7 +5,6 @@ import {
   describeConflict,
   describeModelDebtNote,
   describeObjectiveLabel,
-  describeOptimizerMode,
   describeOptimizerWarning,
   describeSecondLevelGaps,
   describeTargetedSaleTotal,
@@ -15,6 +14,7 @@ import {
   formatObjectiveTarget,
   MODEL_DEBT_BASE_NOTE,
   OPTIMIZER_MODE_LABELS,
+  OPTIMIZER_MODE_READINGS,
 } from '@/lib/utils/weightOptimizerNarrative';
 
 function objective(overrides: Partial<ObjectiveReport> = {}): ObjectiveReport {
@@ -144,16 +144,14 @@ describe('describeOptimizerWarning', () => {
   });
 });
 
-describe('describeOptimizerMode', () => {
-  it('names both modes distinctly', () => {
-    expect(OPTIMIZER_MODE_LABELS.reachable).toBe('Raggiungibile col PAC');
-    expect(OPTIMIZER_MODE_LABELS.ideal).toBe('Ideale');
-    expect(describeOptimizerMode('reachable')).not.toBe(describeOptimizerMode('ideal'));
-    expect(describeOptimizerMode('reachable').length).toBeGreaterThan(0);
+describe('the ways of the calculation (D-SP6)', () => {
+  it('names the two on offer in words, and still reads a saved «Raggiungibile»', () => {
+    expect(OPTIMIZER_MODE_LABELS).toEqual({ ideal: 'Partire da zero', targeted: 'Vendere poco', reachable: 'Raggiungibile col PAC' });
+    expect(Object.keys(OPTIMIZER_MODE_READINGS)).toEqual(['ideal', 'targeted']);
   });
 });
 
-describe('the targeted mode, «Con vendite mirate» (targeted ATE §9)', () => {
+describe('the targeted mode, «Vendere poco» (targeted ATE §9)', () => {
   const NBSP = /[\u00A0\u202F]/g;
   const plain = (text: string) => text.replace(NBSP, ' ');
   const sale = (overrides: Partial<OptimizerSaleReport> = {}): OptimizerSaleReport => ({
@@ -167,32 +165,25 @@ describe('the targeted mode, «Con vendite mirate» (targeted ATE §9)', () => {
     ...overrides,
   });
 
-  it('has its own label and description', () => {
-    expect(OPTIMIZER_MODE_LABELS.targeted).toBe('Con vendite mirate');
-    expect(describeOptimizerMode('targeted')).toBe(
-      'Con vendite mirate vende solo ciò che conviene di più, finché le tasse restano sotto il tetto; gli strumenti spuntati non si vendono.'
-    );
-  });
-
   it('says the sale and the cap when the cap binds', () => {
     expect(plain(describeTargetedSaleTotal(sale()))).toBe('Vendi 18.213 €, paghi circa 494 € di tasse (tetto 500 €).');
   });
 
-  it('says it is Ideale when the cap does not bind', () => {
+  it('says the cap is out of play when it does not bind', () => {
     expect(plain(describeTargetedSaleTotal(sale({ capBinding: false, soldEur: 23078, taxEur: 876, taxCapEur: 10000 })))).toBe(
-      "Vendi 23.078 €, paghi circa 876 € di tasse: è l'Ideale, il tetto di 10.000 € non serve."
+      'Vendi 23.078 €, paghi circa 876 € di tasse: il tetto di 10.000 € non limita le vendite.'
     );
   });
 
-  it('says nothing is sold — the reachable weights — when nothing is', () => {
+  it('says nothing is sold when nothing is', () => {
     expect(plain(describeTargetedSaleTotal(sale({ soldEur: 0, taxEur: 0, taxCapEur: 0 })))).toBe(
-      'Nessuna vendita: i pesi sono quelli raggiungibili col PAC.'
+      'Nessuna vendita: a questi pesi arrivi solo comprando.'
     );
   });
 
   it('names the tax the Impostazioni limits force when it exceeds the cap', () => {
     expect(plain(describeTargetedSaleTotal(sale({ taxCapEur: 0, minTaxEur: 120, taxEur: 120, soldEur: 12000 })))).toBe(
-      'I limiti in Impostazioni obbligano a pagare almeno 120 € di tasse, oltre il tetto di 0 €: vendi 12.000 €, paghi circa 120 € di tasse.'
+      'I limiti nei criteri obbligano a pagare almeno 120 € di tasse, oltre il tetto di 0 €: vendi 12.000 €, paghi circa 120 € di tasse.'
     );
   });
 

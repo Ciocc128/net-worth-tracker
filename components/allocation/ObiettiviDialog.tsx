@@ -21,7 +21,7 @@ import type { ModelPortfolio } from '@/types/modelPortfolio';
 import { groupMembers, modelGroups } from '@/lib/utils/modelPortfolio';
 import { setSettings } from '@/lib/services/assetAllocationService';
 import { calculateAssetValue } from '@/lib/services/assetService';
-import { resolveAllocationRole, type RebalanceBand } from '@/lib/utils/allocationUtils';
+import { type RebalanceBand } from '@/lib/utils/allocationUtils';
 import { buildObjectivesEditorContext, describeClassTargets, findIdealAllocationProblem } from '@/lib/utils/idealAllocationEditor';
 import type { AccumulationPlan } from '@/types/accumulationPlan';
 import { planMemberAssetIds } from '@/lib/utils/accumulationPlanUtils';
@@ -56,6 +56,7 @@ import { TILE_FOOTER_ACTION_CLASS } from '@/components/ui/tile';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { IdealAllocationTile } from '@/components/settings/IdealAllocationTile';
 import { findObjectivesLimitProblem, type TypedFigures } from '@/lib/utils/settingsFigures';
+import { allocableBaseEur } from '@/lib/utils/modelCalculation';
 import { OptimizerObjectivesReport } from '@/components/allocation/OptimizerReport';
 
 interface ObiettiviDialogProps {
@@ -92,16 +93,7 @@ export function ObiettiviDialog({ open, onClose, ownerId, allAssets, targets, ta
   const assetsById = useMemo(() => new Map(allAssets.map((asset) => [asset.id, asset])), [allAssets]);
 
   // The «Prova» base is the whole allocable portfolio: no amount to invest, the objectives alone.
-  const baseEur = useMemo(
-    () =>
-      allAssets.reduce((sum, asset) => {
-        const role = resolveAllocationRole(asset);
-        if (role !== 'tradable' && role !== 'frozen') return sum;
-        const value = calculateAssetValue(asset);
-        return value > 0 ? sum + value : sum;
-      }, 0),
-    [allAssets],
-  );
+  const baseEur = useMemo(() => allocableBaseEur(allAssets, calculateAssetValue), [allAssets]);
   const evaluateAssetIds = useMemo(() => new Set([...(model?.weights ?? []).flatMap((weight) => groupMembers(weight)), ...planMemberAssetIds(plan)]), [model, plan]);
   const standalone = useMemo(
     () => buildStandaloneCandidates(allAssets, baseEur, calculateAssetValue, evaluateAssetIds, modelGroups(model?.weights ?? [])),

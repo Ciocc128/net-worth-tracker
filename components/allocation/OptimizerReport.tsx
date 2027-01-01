@@ -2,8 +2,8 @@
 
 /**
  * The weight optimizer's result (doc/weight-optimizer-ate.md §9.2 point 6-7): the per-objective report, conflicts
- * and warnings, shared by `IdealCompositionDialog` and `ObiettiviDialog`. Never a weights table: its columns and
- * the action under it differ between callers (§4.3), so each draws its own.
+ * and warnings, for `ObiettiviDialog`. `IdealCompositionDialog` says the result in rows of its own (`buildCalculationResult`, D-SP6)
+ * and shares the constraint, the conflicts and the warnings. Never a weights table (§4.3).
  */
 import type { ObjectiveReport, OptimizerResult } from '@/lib/utils/weightOptimizer';
 import { OBJECTIVE_PRIORITY_LABELS } from '@/lib/utils/settingsNarrative';
@@ -140,21 +140,35 @@ interface OptimizerObjectivesReportProps {
 
 /** The per-objective report, conflicts and warnings — never the weights table (§4.3). */
 export function OptimizerObjectivesReport({ result, labelOf }: OptimizerObjectivesReportProps) {
-  const constraintSentence = describeClassConstraint(result.classConstraint, result.objectives);
   return (
     <>
       {result.objectives.length > 0 && (
         <div>
           <p className="mb-1.5 text-xs font-medium text-muted-foreground">{OPTIMIZER_REPORT_TITLE}</p>
           <ObjectiveBars objectives={result.objectives} />
-          {constraintSentence && (
-            <p className={`mt-2 text-[12px] ${result.classConstraint?.satisfied ? 'text-muted-foreground' : 'text-warning-foreground'}`} data-testid="optimizer-class-constraint">
-              {constraintSentence}
-            </p>
-          )}
+          <OptimizerClassConstraint result={result} />
         </div>
       )}
+      <OptimizerNotices result={result} labelOf={labelOf} />
+    </>
+  );
+}
 
+/** What the classes-within-half-band constraint did, in one sentence, only when there is something to say (D-RB13). */
+export function OptimizerClassConstraint({ result }: { result: OptimizerResult }) {
+  const sentence = describeClassConstraint(result.classConstraint, result.objectives);
+  if (!sentence) return null;
+  return (
+    <p className={`mt-2 text-[12px] ${result.classConstraint?.satisfied ? 'text-muted-foreground' : 'text-warning-foreground'}`} data-testid="optimizer-class-constraint">
+      {sentence}
+    </p>
+  );
+}
+
+/** The solver's conflicts and warnings: never left out of a result, whatever draws its figures (D-SP6). */
+export function OptimizerNotices({ result, labelOf }: OptimizerObjectivesReportProps) {
+  return (
+    <>
       {result.conflicts.length > 0 && (
         <div>
           <p className="mb-1.5 text-xs font-medium text-muted-foreground">{OPTIMIZER_CONFLICTS_TITLE}</p>
