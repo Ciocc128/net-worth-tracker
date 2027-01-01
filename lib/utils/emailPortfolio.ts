@@ -18,7 +18,7 @@
  * SDK-free apart from `calculateAssetValue` (the ONE valuation, reached through the comparison).
  */
 
-import type { Asset, AssetAllocationTarget, AssetComposition, MonthlySnapshot } from '@/types/assets';
+import type { Asset, AssetAllocationTarget, AssetComposition, MonthlySnapshot, TaxLossRow } from '@/types/assets';
 import type { AssetTransaction } from '@/types/assetTransactions';
 import { createGrowthDriverMeter, sumGrowthDrivers, type AssetMove, type GrowthDriverContext, type GrowthDrivers } from '@/lib/utils/growthDrivers';
 import type { PeriodSalesSummary } from '@/lib/utils/periodSales';
@@ -36,7 +36,11 @@ import {
   type RebalanceBand,
   type RebalanceRule,
 } from '@/lib/utils/allocationUtils';
-import { activeClassGaps, buildClassBandRows, offTargetGaps, summarizeClassGaps, summarizeHoldings, type ClassBandRow, type ClassGap, type HoldingsGroup } from '@/lib/utils/allocazioneSummary';
+import { activeClassGaps, buildPageBandRows, offTargetGaps, selectCountedGaps, summarizeClassGaps, summarizeHoldings, type ClassBandRow, type ClassGap, type HoldingsGroup } from '@/lib/utils/allocazioneSummary';
+import { buildRebalanceReview } from '@/lib/utils/rebalanceReview';
+import { unitPriceEur } from '@/lib/utils/costBasisEur';
+import type { ModelPortfolio } from '@/types/modelPortfolio';
+import type { SavedReviewOrder } from '@/types/rebalanceReview';
 import { calculateAssetValue } from '@/lib/services/assetService';
 import { sumByMarketBand } from '@/lib/utils/marketEffect';
 import { PENSION_BAND_KEY } from '@/lib/utils/historyComposition';
@@ -107,8 +111,13 @@ export interface EmailAllocationSummary {
   band: RebalanceBand;
   /** The account's saved rule (D-RB12): the prompt says it in words, never a fixed «5/25». */
   rule: RebalanceRule;
-  /** Each class against its band, with its cure under the saved method (`buildClassBandRows`). */
+  /**
+   * Each class with a target against its band, with its cure under the saved method; a sale is the review engine's or it
+   * is not said (`buildPageBandRows`, D-BV2).
+   */
   bandRows: ClassBandRow[];
+  /** The classes held without a target: named, never judged (D-BV1). */
+  untargeted: string[];
   /** Every class with money or a target, in the app-wide order, on `band`. */
   classes: ClassGap[];
   /** The classes the band calls off target, farthest in points first. */
@@ -132,6 +141,15 @@ export function summarizeEmailAllocation(input: {
   fromGoals: boolean;
   /** The account's rebalance rule (`resolveRebalanceRule(settings)`). */
   rule: RebalanceRule;
+  /** What the review reads besides the period-end values, as the Allocazione page passes it. */
+  review: {
+    /** The period's last day, ISO. */
+    date: string;
+    model: Pick<ModelPortfolio, 'weights'> | null;
+    losses: TaxLossRow[];
+    /** The orders of a confirmed review still open; absent without one. */
+    openOrders?: Pick<SavedReviewOrder, 'side' | 'status' | 'amountEur' | 'reason'>[];
+  };
 }): EmailAllocationSummary | null {
   const band = input.rule.band;
   if (!((input.snapshot.byAsset?.length ?? 0) > 0)) return null;
@@ -150,6 +168,18 @@ export function summarizeEmailAllocation(input: {
   const sleeves = stripOrphanedSubTargets(allocation.bySubCategory, orphans);
 
   const classes = activeClassGaps(summarizeClassGaps(allocation.byAssetClass));
+  const { counted, untargeted } = selectCountedGaps(classes);
+  const review = buildRebalanceReview({
+    date: input.review.date,
+    cashInEur: 0,
+    rule: input.rule,
+    allocation,
+    assets,
+    model: input.review.model,
+    losses: input.review.losses,
+    activePlan: null,
+    deps: { valueOf: calculateAssetValue, priceOf: unitPriceEur },
+  });
   const subCategories: EmailSubCategoryGap[] = Object.entries(sleeves).map(([key, data]) => {
     const separator = key.indexOf(':');
     const subCategory = key.slice(separator + 1);
@@ -171,9 +201,10 @@ export function summarizeEmailAllocation(input: {
     fromGoals: input.fromGoals,
     band,
     rule: input.rule,
-    bandRows: buildClassBandRows({ gaps: classes, band, rule: input.rule, marketValue: allocation.marketValue }),
+    bandRows: buildPageBandRows({ gaps: counted, band, rule: input.rule, marketValue: allocation.marketValue, review, openOrders: input.review.openOrders }),
+    untargeted: untargeted.map((gap) => gap.label),
     classes,
-    offTarget: offTargetGaps(classes),
+    offTarget: offTargetGaps(counted),
     subCategories,
     frozen: summarizeHoldings(buildHoldings(frozen, calculateAssetValue)),
     excluded: summarizeHoldings(excludedHoldings),

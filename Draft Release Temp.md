@@ -104,6 +104,8 @@
 
 ## 🐛 Bug Fixes
 
+- **Allocazione › Bilanciamento ed email — Solo le vendite di Ordini** — Fixed sale notices that the review does not propose, when no accumulation plan is active: a class without a target, a cash account over its target, a class outside only the band you are trying. The amount is now the order's, in whole shares, and a class without a target is named apart instead of counting as out of band
+
 - **Patrimonio, Operazioni, Dividendi, Storico** — Fixed the figures typed with a comma: «12,5» units at «80,40 €» are read as written in any browser language, where an English one could turn them into 125 and 8040. A figure that cannot be read stays on screen, says why and blocks the save; a pasted «1,234» asks whether it is 1,234 or 1.234; on a phone a ± button writes a negative balance.
 - **Patrimonio › Operazioni** — Fixed the fee of a trade that could not be removed: emptying «Commissioni» now takes it off the trade and off Cashflow.
 - **Cashflow › Dividendi** — Fixed a payment whose withheld tax moved by a few cents when only its note was edited.

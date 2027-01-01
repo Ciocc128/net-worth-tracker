@@ -223,7 +223,7 @@ describe('summarizeEmailAllocation', () => {
   const targets = { equity: { targetPercentage: 60 }, bonds: { targetPercentage: 30 }, commodity: { targetPercentage: 10 } };
 
   it('measures the allocated base (frozen in, excluded out) against the effective targets, on the 5/25 band', () => {
-    const summary = summarizeEmailAllocation({ assets, snapshot, targets, fromGoals: false, rule: { band: { type: 'rule525' }, method: 'trade' } })!;
+    const summary = summarizeEmailAllocation({ assets, snapshot, targets, fromGoals: false, rule: { band: { type: 'rule525' }, method: 'trade' }, review: { date: '2026-12-31', model: null, losses: [] } })!;
     // Base: 7000 + 1500 + 1230 + 300 = 10.030; the house is out.
     expect(summary.marketValue).toBe(10030);
     expect(summary.excluded.total).toBe(200000);
@@ -252,14 +252,14 @@ describe('summarizeEmailAllocation', () => {
     ['±5', { type: 'fixed', pp: 5 }, 'OK'],
     ['5/25', { type: 'rule525' }, 'OK'],
   ])('calls gold %s by the saved band', (_name, band, action) => {
-    const summary = summarizeEmailAllocation({ assets, snapshot, targets, fromGoals: false, rule: { band, method: 'trade' } })!;
+    const summary = summarizeEmailAllocation({ assets, snapshot, targets, fromGoals: false, rule: { band, method: 'trade' }, review: { date: '2026-12-31', model: null, losses: [] } })!;
     expect(summary.classes.find((gap) => gap.assetClass === 'commodity')?.action).toBe(action);
     expect(summary.band).toEqual(band);
     expect(summary.rule).toEqual({ band, method: 'trade' });
   });
 
   it('is null when the snapshot has no per-instrument detail', () => {
-    expect(summarizeEmailAllocation({ assets, snapshot: { byAsset: [] }, targets, fromGoals: false, rule: { band: { type: 'rule525' }, method: 'trade' } })).toBeNull();
+    expect(summarizeEmailAllocation({ assets, snapshot: { byAsset: [] }, targets, fromGoals: false, rule: { band: { type: 'rule525' }, method: 'trade' }, review: { date: '2026-12-31', model: null, losses: [] } })).toBeNull();
   });
 });
 

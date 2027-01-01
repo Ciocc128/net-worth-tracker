@@ -144,7 +144,7 @@ export interface AllocazioneVerdictInput {
    * edge first. The headline is born from these states, never from a score (D-RB6).
    */
   bandRows: ClassBandRow[];
-  /** Beside an active plan, the classes held without a target (`selectCountedGaps`): said apart, never judged. */
+  /** The classes held without a target (`selectCountedGaps`): said apart, never judged. */
   untargetedClasses?: string[];
   /** The saved rule: its minimum order is named when a sale stays under it. */
   rule: RebalanceRule;
@@ -420,10 +420,15 @@ function stateHeadline(group: ClassBandRow[], review?: AllocazioneReviewInput | 
     case 'reenter':
     case 'endsBelow':
     case 'planShort':
-    case 'noSale':
-    case 'openSale':
       // Only an active plan has these cures, and with one the headline is `planHeadline`'s.
       return `${names} ${where}.`;
+    case 'noSale':
+      if (lead.noSaleWhy === 'belowMinimum') return `${names} ${where}, sotto l'ordine minimo: nessuna vendita.`;
+      if (lead.noSaleWhy === 'rule') return `${names} ${where} di prova: con la tua regola nessuna vendita.`;
+      if (lead.noSaleWhy === 'openReview') return `${names} ${where}: nessun'altra vendita da registrare.`;
+      return `${names} ${where}: nessuna vendita alla revisione.`;
+    case 'openSale':
+      return `${names} ${where}: vendita confermata, da registrare.`;
     case 'none':
       return 'Tutte le classi sono in banda.';
   }
@@ -485,6 +490,9 @@ function allInBandLead(rows: ClassBandRow[]): Narrative {
   ];
 }
 
+/** No class has a target: there is no band to be in or out of. */
+const NO_TARGETED_CLASS = 'Nessuna classe ha un target.';
+
 export function buildAllocazioneVerdict(input: AllocazioneVerdictInput): PageVerdictModel {
   if (!input.hasAssets) {
     if (input.excludedValue > 0) {
@@ -510,7 +518,8 @@ export function buildAllocazioneVerdict(input: AllocazioneVerdictInput): PageVer
   // D-SP7: what the active plan leaves out of band is the news, before each class's own cure.
   const withPlan = input.bandRows.some((row) => row.planEnd !== null || row.cure === 'reenter');
   const short = input.bandRows.filter(endsOut);
-  const group = lead ? out.filter((row) => row.state === lead.state && row.cure === lead.cure && row.reentryMonth === lead.reentryMonth) : [];
+  const group = lead ? out.filter((row) => row.state === lead.state && row.cure === lead.cure && row.noSaleWhy === lead.noSaleWhy && row.reentryMonth === lead.reentryMonth) : [];
+  const noneTargeted = input.bandRows.length === 0;
   // A due review takes the headline (§ 5.9): it is the one thing to do on the page until it is confirmed.
   const due = input.review?.status.state === 'due' ? input.review : null;
   const headline = due
@@ -519,8 +528,10 @@ export function buildAllocazioneVerdict(input: AllocazioneVerdictInput): PageVer
       ? planHeadline(input.bandRows)
       : lead
         ? stateHeadline(group, input.review)
-        : 'Tutte le classi sono in banda.';
-  const tone: VerdictTone = due || short.length > 0 ? 'warning' : acting ? 'warning' : !lead ? 'positive' : 'neutral';
+        : noneTargeted
+          ? NO_TARGETED_CLASS
+          : 'Tutte le classi sono in banda.';
+  const tone: VerdictTone = due || short.length > 0 ? 'warning' : acting ? 'warning' : !lead && !noneTargeted ? 'positive' : 'neutral';
 
   // The first sentence is the lead class — what a phone shows under the title; the other classes,
   // the leverage and the next money follow as sentences of their own («Il perché · le azioni, la leva»).
@@ -530,7 +541,7 @@ export function buildAllocazioneVerdict(input: AllocazioneVerdictInput): PageVer
   const following = short.length > 0 ? ordered : ordered.slice(1);
   const dueSentence: Narrative = due?.dueSentence?.length ? [prose(' '), ...due.dueSentence] : [];
   const leadSentence: Narrative = [
-    ...(short.length > 0 ? planEndSentence(short) : lead ? classStateSentence(lead, input.rule) : allInBandLead(input.bandRows)),
+    ...(short.length > 0 ? planEndSentence(short) : lead ? classStateSentence(lead, input.rule) : noneTargeted ? [prose('Scegli i target in Strategia per confrontare la tua allocazione.')] : allInBandLead(input.bandRows)),
     ...input.bandRows.flatMap(ruleSaleSentence),
     ...dueSentence,
   ];
@@ -623,6 +634,8 @@ export interface BalanceInput {
   above: string[];
   below: string[];
   band: RebalanceBand;
+  /** How many classes have a target (`summarizeBandRows().total`): with none the sentence cannot say «tutte in banda». */
+  classCount?: number;
   /** Wealth held in classes the targets do not name — the honest reading of a negative Σdrift without leverage. */
   untargeted?: { pct: number; labels: string[] } | null;
 }
@@ -650,7 +663,7 @@ export function describeBalance(input: BalanceInput): Narrative {
     const names = untargeted.labels.length > 0 ? ` (${untargeted.labels.join(', ')})` : '';
     head.push(prose(` e ${articleForPercent(untargeted.pct, 0)}`), percent(untargeted.pct, 0), prose(` è in classi senza target${names}`));
   }
-  return [...head, prose(`; ${bandClause(input.band)} `), ...bandStatesClause(input.above, input.below), prose('.')];
+  return [...head, ...(input.classCount === 0 ? [prose('; nessuna classe ha un target')] : [prose(`; ${bandClause(input.band)} `), ...bandStatesClause(input.above, input.below)]), prose('.')];
 }
 
 /** «Obbligazioni è sopra la banda e Azioni sotto» / «tutte le classi sono in banda». */
@@ -1158,7 +1171,8 @@ function describeOwnCure(row: ClassBandRow, rule: RebalanceRule): string {
 
 /** The cure as the Per classe reading says it — the sale's figure stays on the row. */
 function readingCure(row: ClassBandRow): string {
-  switch (row.cure) {
+  // The account's minimum is not known here, so the sentence does not name it.
+  switch (row.cure === 'noSale' && row.noSaleWhy === 'belowMinimum' ? 'belowMinimum' : row.cure) {
     case 'sellToHalfBand':
       return 'alla revisione si vende fino a metà banda';
     case 'belowMinimum':
@@ -1174,7 +1188,7 @@ function readingCure(row: ClassBandRow): string {
  * sketch.) With every class inside: «Tutte e cinque le classi sono in banda; la più lontana è …».
  */
 export function describeClasses(rows: ClassBandRow[], untargeted: string[] = []): Narrative | null {
-  if (rows.length === 0) return null;
+  if (rows.length === 0) return untargeted.length > 0 ? [prose(NO_TARGETED_CLASS)] : null;
   return [...describeCountedClasses(rows), ...untargetedSentence(untargeted)];
 }
 

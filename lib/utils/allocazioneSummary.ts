@@ -257,7 +257,7 @@ export function offTargetGaps(gaps: ClassGap[]): ClassGap[] {
  *  - `endsBelow`: above the band, but the active plan takes it under: change the plan, never sell (D-SP17);
  *  - `planShort`: below the band, and the active plan does not leave it inside: its purchases are the plan's, so the
  *    cure is the plan, not an order (D-SP7);
- *  - `noSale`: above the band beside an active plan, but the review sells nothing of it (`noSaleWhy`);
+ *  - `noSale`: above the band, but the review sells nothing of it (`noSaleWhy`);
  *  - `openSale`: a confirmed review still has sales of it to register; `excessEur` is their amount, as Ordini prints it.
  */
 export type ClassCure = 'none' | 'buy' | 'sellToTarget' | 'sellToHalfBand' | 'belowMinimum' | 'contributions' | 'dilute' | 'reenter' | 'endsBelow' | 'planShort' | 'noSale' | 'openSale';
@@ -288,7 +288,7 @@ export interface ClassBandRow {
 }
 
 export interface ClassBandInput {
-  /** The ACTIVE classes (`activeClassGaps`). */
+  /** The classes that count (`selectCountedGaps`). */
   gaps: ClassGap[];
   /** The band in force on the page (Bilanciamento's trial included). */
   band: RebalanceBand;
@@ -349,17 +349,17 @@ export function buildClassBandRows(input: ClassBandInput): ClassBandRow[] {
 /**
  * The classes the page counts beside an active plan (D-SP37, D-SP38): `classesWithTarget` of today and of the ends it
  * compares, so that one still empty today and out of band at the end is not lost. A class held without a target is
- * `untargeted`: named apart, never against a band. Without a plan, the active classes as always.
+ * `untargeted`: named apart, never against a band. Without a plan, `countedClasses` is absent and the classes that count
+ * are those with a target today (D-BV1, doc/specs/vendite-bilanciamento.md): the review sells no other.
  */
 export function selectCountedGaps(gaps: ClassGap[], countedClasses?: readonly string[]): { counted: ClassGap[]; untargeted: ClassGap[] } {
-  if (!countedClasses) return { counted: activeClassGaps(gaps), untargeted: [] };
-  const hasTarget = (gap: ClassGap) => countedClasses.includes(gap.assetClass);
+  const hasTarget = (gap: ClassGap) => (countedClasses ? countedClasses.includes(gap.assetClass) : gap.targetPercentage > 0);
   return { counted: gaps.filter(hasTarget), untargeted: gaps.filter((gap) => !hasTarget(gap) && !gap.dormant) };
 }
 
 /**
- * The rows of Bilanciamento. The band being tried decides the states and what the plan brings back; beside a plan, what
- * the review sells is read from its ENGINE's orders and never worked out again here: the saved band (D-SP15), whole shares,
+ * The rows of Bilanciamento. The band being tried decides the states and what the plan brings back; what the
+ * review sells, with a plan or without (D-BV2), is read from its ENGINE's orders and never worked out again here: the saved band (D-SP15), whole shares,
  * the minimum order and a target of 0 today can each cancel a sale that the class's drift alone would announce. Once a
  * review is CONFIRMED its frozen orders are the ones to make, whatever today's prices would propose.
  */
@@ -374,7 +374,6 @@ export function buildPageBandRows(
 ): ClassBandRow[] {
   const { effect, review, openOrders, ...page } = input;
   const rows = buildClassBandRows({ ...page, ...effect });
-  if (!effect) return rows;
   const announcesSale = (row: ClassBandRow) => row.cure === 'sellToHalfBand' || row.cure === 'sellToTarget' || row.cure === 'belowMinimum';
   if (openOrders) {
     return rows.map((row) => {

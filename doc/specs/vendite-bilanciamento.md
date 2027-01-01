@@ -1,11 +1,11 @@
 # Avvisi di vendita in Bilanciamento senza un piano attivo
 
 ```
-Categoria: critico (proposta)
+Categoria: critico — approvata dal proprietario il 01/01/2027
 Motivo: la pagina e le email annunciano vendite, e il loro importo, che la revisione non propone: su quelle parole si
         decide. `buildPageBandRows` e `selectCountedGaps` (`lib/utils/allocazioneSummary.ts`) tornano al calcolo teorico
         di `buildClassBandRows` quando manca il piano; `summarizeEmailAllocation` (`lib/utils/emailPortfolio.ts`) lo usa sempre.
-Specifica: Claude | Critica: nessuna (proposta: nessun calcolo nuovo, si legge il motore esistente) | Codice: Claude | Review: Codex sul diff
+Specifica: Claude | Critica: nessuna, scelta del proprietario (nessun calcolo nuovo, si legge il motore esistente) | Codice: Claude | Review: Codex sul diff
 Verifica: i casi di § 4, calcolati a mano e approvati dal proprietario prima del codice; e2e di Allocazione; giro sul Mac
 ```
 
@@ -38,7 +38,7 @@ email di chi ha un piano attivo, che oggi non lo leggono.
    - vendita già confermata: «Azioni sopra la banda: vendita confermata, da registrare.».
 6. Nessuna classe con un target: il titolo non dice «Tutte le classi sono in banda», ma «Nessuna classe ha un target.».
 7. Le email usano lo stesso motore sui valori di fine periodo, con il modello e lo zainetto salvati. Una classe senza target ha
-   la didascalia «senza target».
+   la didascalia «senza target»; con una revisione confermata e aperta valgono i suoi ordini.
 
 ## 4. Casi di riferimento (a mano)
 
@@ -58,9 +58,9 @@ Nelle email A e D oggi annunciano la vendita; attesi gli stessi esiti della pagi
 
 | ID | Decisione | Alternativa scartata | Stato |
 | --- | --- | --- | --- |
-| D-BV1 | Senza un piano, una classe con target 0 esce dai conteggi ed è nominata a parte, come con un piano | Contarla senza annunciare la vendita: resterebbe quasi sempre fuori banda | proposta |
-| D-BV2 | La vendita e l'importo sono quelli del motore della revisione, in pagina e nelle email | Togliere l'importo: si perde l'informazione e D resta sbagliato | proposta |
-| D-BV3 | Il caso D (liquidità con un target) entra in questa correzione | Una card a parte: la stessa riga di codice lo chiude | proposta |
+| D-BV1 | Senza un piano, una classe con target 0 esce dai conteggi ed è nominata a parte, come con un piano | Contarla senza annunciare la vendita: resterebbe quasi sempre fuori banda | presa 01/01/2027 |
+| D-BV2 | La vendita e l'importo sono quelli del motore della revisione, in pagina e nelle email | Togliere l'importo: si perde l'informazione e D resta sbagliato | presa 01/01/2027 |
+| D-BV3 | Il caso D (liquidità con un target) entra in questa correzione | Una card a parte: la stessa riga di codice lo chiude | presa 01/01/2027 |
 
 ## 6. Criteri di accettazione
 
