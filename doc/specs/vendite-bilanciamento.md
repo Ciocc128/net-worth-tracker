@@ -88,5 +88,7 @@ Su `99bddd5d`: «approvabile con correzioni», 4 bloccanti, tutti nelle email, r
 | N3 importo di Ordini ed esposizione diversi con la leva | § 3.9 |
 | N4 i test non passavano dalle letture | il file qui sopra |
 
-**Aperti, decide il proprietario**: N1, azzerando il target dopo la conferma una vendita aperta sparisce dagli avvisi (§ 3.1 contro
+**Ricontrollo** (01/01, su `83cf7cdd`): «approvabile», B1–B4 chiusi, nessun bloccante nuovo.
+
+**In Backlog** (card `6jHhPJxrGjQ8HrXr`, scelta del proprietario): N1, azzerando il target dopo la conferma una vendita aperta sparisce dagli avvisi (§ 3.1 contro
 § 3.4); N2, nelle email una classe tornata in banda non nomina la vendita confermata ancora da registrare.
