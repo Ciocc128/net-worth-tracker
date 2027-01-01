@@ -408,6 +408,7 @@ describe('buildEmailAiPrompt', () => {
     const classes = [
       { assetClass: 'equity', label: 'Azioni', currentPercentage: 74, targetPercentage: 80, differencePp: -6, differenceValue: -6000, currentValue: 74000, action: 'COMPRA' as const, dormant: false },
       { assetClass: 'bonds', label: 'Obbligazioni', currentPercentage: 26, targetPercentage: 20, differencePp: 6, differenceValue: 6000, currentValue: 26000, action: 'VENDI' as const, dormant: false },
+      { assetClass: 'cash', label: 'Liquidità', currentPercentage: 7, targetPercentage: 0, differencePp: 7, differenceValue: 7000, currentValue: 7000, action: 'VENDI' as const, dormant: false },
     ];
     const empty = { count: 0, total: 0, holdings: [], rows: [] };
     const { userContent } = buildEmailAiPrompt(
@@ -420,12 +421,13 @@ describe('buildEmailAiPrompt', () => {
           band: rule.band,
           rule,
           classes,
-          bandRows: buildClassBandRows({ gaps: classes, band: rule.band, rule, marketValue: 100000 }),
+          bandRows: buildClassBandRows({ gaps: classes.filter((gap) => gap.targetPercentage > 0), band: rule.band, rule, marketValue: 100000 }),
           offTarget: classes,
           subCategories: [],
           frozen: empty,
           excluded: empty,
           unmatched: [],
+          untargeted: [],
         },
       }),
       makeComparison(),
@@ -438,6 +440,7 @@ describe('buildEmailAiPrompt', () => {
     expect(block).toContain('Tagli il sovrappeso');
     expect(block.slice(0, block.indexOf('\n\n'))).not.toContain('5/25');
     expect(block).toMatch(/Obbligazioni: [^\n]*sopra la banda: [^\n]*3\.500 €/);
+    expect(block).toMatch(/Liquidità: [^\n]*senza target: non giudicarla/);
     expect(block).toMatch(/Azioni: [^\n]*sotto la banda: [^\n]*versamenti/);
   });
 
@@ -1168,7 +1171,7 @@ describe('generateEmailHtml', () => {
       dormant: false,
     });
     const empty = { count: 0, total: 0, holdings: [], rows: [] };
-    const classes = [gap('equity', 'Azioni', 69.6, 70, 'OK'), gap('bonds', 'Obbligazioni', 24, 30, 'COMPRA')];
+    const classes = [gap('equity', 'Azioni', 69.6, 70, 'OK'), gap('bonds', 'Obbligazioni', 24, 30, 'COMPRA'), gap('cash', 'Liquidità', 6.4, 0, 'VENDI')];
     const html = generateEmailHtml(
       makeMonthlyData({
         allocation: {
@@ -1180,12 +1183,13 @@ describe('generateEmailHtml', () => {
           rule: { band: { type: 'rule525' }, method: 'trade' },
           classes,
           // Bonds 24 vs 30: −6 beyond the 5/25 band of 5 (min(5; 7,5)) → below; equity −0,4 → in.
-          bandRows: buildClassBandRows({ gaps: classes, band: { type: 'rule525' }, rule: { band: { type: 'rule525' }, method: 'trade' }, marketValue: 100000 }),
+          bandRows: buildClassBandRows({ gaps: classes.slice(0, 2), band: { type: 'rule525' }, rule: { band: { type: 'rule525' }, method: 'trade' }, marketValue: 100000 }),
           offTarget: [classes[1]],
           subCategories: [],
           frozen: empty,
           excluded: empty,
           unmatched: [],
+          untargeted: ['Liquidità'],
         },
       }),
     );
@@ -1193,6 +1197,10 @@ describe('generateEmailHtml', () => {
     expect(textOf(html)).toContain('100.000 € allocati');
     expect(html).toContain('69,6%');
     expect(textOf(html)).toContain('sotto la banda');
+    // D-BV1: a class held without a target is listed and named, never judged.
+    expect(textOf(html)).toContain('senza target');
+    expect(textOf(html)).toContain('Liquidità non ha un target.');
+    expect(textOf(html)).not.toContain('sopra la banda');
     // The verdict names the class out of band in the Allocazione page's words, on the saved rule (D-RB12).
     expect(textOf(html)).toContain('Le obbligazioni pesano 6,0 pp meno del target, fuori dalla banda della regola 5/25.');
   });
@@ -1222,6 +1230,7 @@ describe('generateEmailHtml', () => {
           frozen: empty,
           excluded: empty,
           unmatched: [],
+          untargeted: [],
         },
       }),
     );

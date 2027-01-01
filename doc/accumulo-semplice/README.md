@@ -685,7 +685,7 @@ corretti dopo e chiusi dall'ultima lettura, sotto.
 | N4 «non vendere» accanto a una vendita confermata da registrare, su una banda di prova | con una vendita confermata aperta il testo consiglia solo di cambiare il piano |
 | N5 «nessuna classe è sopra la banda» mentre la banda di prova ne mostra una sopra | durante una prova dice «la banda della tua regola» |
 
-**Fuori da SP4**: senza un piano attivo Bilanciamento si comporta come prima, quindi una classe posseduta con target 0 può ancora
+**Fuori da SP4** (chiuso poi da [vendite-bilanciamento](../specs/vendite-bilanciamento.md), D-BV1–3): senza un piano attivo Bilanciamento si comportava come prima, quindi una classe posseduta con target 0 può ancora
 annunciare una vendita, la banda di prova decide ancora la frase sulla vendita e l'importo è quello teorico, non quello delle quote intere. La prima e l'ultima valgono anche per le email.
 
 ## 19. Review del codice di SP6 (Codex, 31/12/2026)

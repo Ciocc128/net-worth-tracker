@@ -585,8 +585,8 @@ export default function AllocationPage() {
         : null,
     [pacActive, savedPlan, model, targets, livePlan?.live, allAssets, rebalanceRule.band, planToday, planTransactions, planIgnored],
   );
-  // Beside a plan the classes that count are one set for the whole page: those with a target today, at the plan's end or at
-  // the model's; one held without a target is only named (D-SP37).
+  // The classes that count are one set for the whole page: those with a target today and, beside a plan, at its end or at
+  // the model's; one held without a target is only named (D-SP37, D-BV1).
   const countedClasses = useMemo(
     () => planEffect && [...new Set([...gaps.filter((gap) => gap.targetPercentage > 0).map((gap) => gap.assetClass), ...classesWithTarget(planEffect.end.byClass, modelEnd?.byClass)])],
     [gaps, planEffect, modelEnd],
@@ -767,14 +767,14 @@ export default function AllocationPage() {
   // what the review does. Absent while the reviews are unread (the RB1 sentence stays).
   const verdictReview = useMemo(() => {
     if (!reviewCalendar) return null;
-    // Beside a plan, an open review's orders are the ones to make: no figure of a new proposal over them.
-    if (reviewCalendar.state !== 'due' || !reviewResult || (openReview && pacActive)) return { status: reviewCalendar };
+    // An open review's orders are the ones to make: no figure of a new proposal over them (D-BV2).
+    if (reviewCalendar.state !== 'due' || !reviewResult || openReview) return { status: reviewCalendar };
     return {
       status: reviewCalendar,
       ordersBrief: describeReviewOrdersBrief(reviewResult, labelOfAsset),
       dueSentence: describeDueReviewSentence(reviewResult, { labelOf: labelOfAsset, accountName: reviewAccount?.name ?? null }),
     };
-  }, [reviewCalendar, reviewResult, openReview, pacActive, labelOfAsset, reviewAccount]);
+  }, [reviewCalendar, reviewResult, openReview, labelOfAsset, reviewAccount]);
   const verdict = useMemo(
     () =>
       buildAllocazioneVerdict({
@@ -1107,6 +1107,7 @@ export default function AllocationPage() {
               leverageGapPp,
               above: bandSummary.above.map((row) => row.label),
               below: bandSummary.below.map((row) => row.label),
+              classCount: bandSummary.total,
               band,
               untargeted,
             })}

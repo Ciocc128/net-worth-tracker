@@ -62,7 +62,10 @@ import { AssetAllocationSettings } from '@/types/assets';
 import { ASSET_CLASS_LABELS, resolveRebalanceRule, resolveReviewEvery } from '@/lib/utils/allocationUtils';
 import { reviewStatus } from '@/lib/utils/reviewCalendar';
 import { describeEmailReviewDue } from '@/lib/utils/reviewNarrative';
-import { lastConfirmedReviewDate } from '@/lib/utils/savedReview';
+import { findOpenReview, lastConfirmedReviewDate } from '@/lib/utils/savedReview';
+import { liveTaxLosses } from '@/lib/utils/taxLosses';
+import type { SavedReview, SavedReviewOrder } from '@/types/rebalanceReview';
+import type { ModelPortfolio } from '@/types/modelPortfolio';
 import { getDefaultAssistantPreferences } from '@/lib/server/assistant/webSearchPolicy';
 import { getAssistantMemoryDocument } from '@/lib/server/assistant/store';
 import {
@@ -568,7 +571,7 @@ function formatAllocationForPrompt(emailData: MonthlyEmailData): string[] {
   const allocation = emailData.allocation;
   const header = '--- ALLOCAZIONE vs TARGET (come la pagina Allocazione) ---';
   if (!allocation) {
-    return [header, 'Non calcolabile per questo periodo (lo snapshot di fine periodo non ha il dettaglio per strumento, o non c\'è nulla di allocato). Non stimare scostamenti dai target.', ''];
+    return [header, 'Non calcolabile per questo periodo (lo snapshot di fine periodo non ha il dettaglio per strumento, non c\'è nulla di allocato, o i target non si sono potuti leggere). Non stimare scostamenti dai target.', ''];
   }
   const lines = [
     header,
@@ -584,7 +587,7 @@ function formatAllocationForPrompt(emailData: MonthlyEmailData): string[] {
   const stateOf = new Map(allocation.bandRows.map((row) => [row.assetClass, row]));
   for (const gap of allocation.classes) {
     const row = stateOf.get(gap.assetClass);
-    const state = !row || row.state === 'in' ? 'in banda' : `${row.state === 'above' ? 'sopra' : 'sotto'} la banda: ${describeClassCure(row, allocation.rule)}`;
+    const state = !row ? 'senza target: non giudicarla e non proporre di venderla' : row.state === 'in' ? 'in banda' : `${row.state === 'above' ? 'sopra' : 'sotto'} la banda: ${describeClassCure(row, allocation.rule)}`;
     lines.push(
       `${gap.label}: attuale ${formatPercentageIt(gap.currentPercentage, 1)} | target ${formatPercentageIt(gap.targetPercentage, 1)} | scarto ${gap.differencePp >= 0 ? '+' : '−'}${formatNumberIt(Math.abs(gap.differencePp), 1)} p.p. (${signedEur(gap.differenceValue)}) | ${state}`
     );
@@ -1117,6 +1120,8 @@ export async function getSettingsAdmin(
     dividendIncomeCategoryId: data.dividendIncomeCategoryId,
     // The allocation tile's band (AR4): read through `resolveRebalanceRule`, never raw.
     rebalanceRule: data.rebalanceRule,
+    // The carry-forward: the review the allocation tile quotes ranks its sales with it.
+    taxLosses: data.taxLosses,
   } as AssetAllocationSettings;
 }
 
@@ -1558,6 +1563,15 @@ async function readReturnReceipts(
 }
 
 /**
+ * The model portfolio's weights, `null` when none is saved. Throws on a failed read: what the model leaves out is sold
+ * first, so without it the review can find a sale where there is none.
+ */
+async function readModelWeights(userId: string): Promise<Pick<ModelPortfolio, 'weights'> | null> {
+  const weights = (await adminDb.collection('modelPortfolios').doc(userId).get()).data?.()?.weights;
+  return Array.isArray(weights) ? { weights: weights as ModelPortfolio['weights'] } : null;
+}
+
+/**
  * The portfolio half of the email, measured with the pages' own functions (F1b,
  * lib/utils/emailPortfolio.ts): Storico's Driver over the window, the Allocazione comparison on
  * the period-end snapshot, the ledger's trades and Rendimenti's TWR on its base. Every part is
@@ -1629,34 +1643,61 @@ async function buildEmailPortfolio(input: {
     console.error(`[emailPortfolio] Driver failed for user ${userId}:`, error);
   }
 
+  // The rebalance review's cadence (RC3): due for the period ending with this email's month, with no review confirmed.
+  // The orders of a confirmed review still open are the ones the allocation tile announces.
+  let reviewDue: string | null = null;
+  let openOrders: SavedReviewOrder[] | undefined;
+  let reviewUnverified = false;
+  // A failed read is not «nothing saved»: the default targets and rule would judge a portfolio that is not the user's.
+  const settingsKnown = settingsRead.status === 'fulfilled';
+  try {
+    const reviewsSnap = await adminDb.collection('rebalanceReviews').where('userId', '==', userId).get();
+    const reviews = reviewsSnap.docs.map((doc) => doc.data()).filter((data) => typeof data.date === 'string');
+    openOrders = findOpenReview(
+      reviews.map((data) => ({ date: data.date as string, status: data.status as SavedReview['status'], createdAt: reportDate(data.createdAt) ?? new Date(0), orders: (data.orders ?? []) as SavedReviewOrder[] })),
+    )?.orders;
+    const status = reviewStatus(getItalyDateIso(), resolveReviewEvery(resolveRebalanceRule(settings)), lastConfirmedReviewDate(reviews.map((data) => ({ date: data.date as string }))));
+    if (settingsKnown) reviewDue = describeEmailReviewDue(status, year, month);
+  } catch (error) {
+    reviewUnverified = true;
+    console.error(`[emailPortfolio] Rebalance reviews read failed for user ${userId}:`, error);
+  }
+
   // Allocazione on the period-end snapshot, with the page's effective targets.
   let allocation: EmailAllocationSummary | null = null;
   const current = chain.find((s) => s.year === year && s.month === month);
-  if (current) {
+  const goalsDecide = !!settings?.goalBasedInvestingEnabled && !!settings.goalDrivenAllocationEnabled;
+  const targetsKnown = settingsKnown && (!goalsDecide || goalsRead.status === 'fulfilled');
+  if (!targetsKnown) console.error(`[emailPortfolio] Targets unread for user ${userId}: allocation left out`);
+  if (current && targetsKnown) {
+    let model: Pick<ModelPortfolio, 'weights'> | null = null;
+    try {
+      model = await readModelWeights(userId);
+    } catch (error) {
+      reviewUnverified = true;
+      console.error(`[emailPortfolio] Model portfolio read failed for user ${userId}:`, error);
+    }
     try {
       const { targets, fromGoals } = resolveEffectiveTargets({
         settings,
         goalData: goalsRead.status === 'fulfilled' ? goalsRead.value : null,
         assets,
       });
-      allocation = summarizeEmailAllocation({ assets, snapshot: current, targets, fromGoals, rule: resolveRebalanceRule(settings) });
+      const date = `${year}-${String(month).padStart(2, '0')}-${String(new Date(Date.UTC(year, month, 0)).getUTCDate()).padStart(2, '0')}`;
+      allocation = summarizeEmailAllocation({
+        assets,
+        snapshot: current,
+        targets,
+        fromGoals,
+        rule: resolveRebalanceRule(settings),
+        review: { date, model, losses: liveTaxLosses(settings?.taxLosses, date), unverified: reviewUnverified, openOrders },
+      });
     } catch (error) {
       console.error(`[emailPortfolio] Allocation failed for user ${userId}:`, error);
     }
   }
 
   // Rendimenti's TWR on its own base, over the email's window (the PDF's precedent, #324).
-  // The rebalance review's cadence (RC3): due for the period ending with this email's month, with no review confirmed.
-  let reviewDue: string | null = null;
-  try {
-    const reviewsSnap = await adminDb.collection('rebalanceReviews').where('userId', '==', userId).get();
-    const dates = reviewsSnap.docs.map((doc) => doc.data().date).filter((date): date is string => typeof date === 'string');
-    const status = reviewStatus(getItalyDateIso(), resolveReviewEvery(resolveRebalanceRule(settings)), lastConfirmedReviewDate(dates.map((date) => ({ date }))));
-    reviewDue = describeEmailReviewDue(status, year, month);
-  } catch (error) {
-    console.error(`[emailPortfolio] Rebalance reviews read failed for user ${userId}:`, error);
-  }
-
   let periodReturn: EmailPeriodReturn | null = null;
   try {
     const base = resolvePerformanceBase({ snapshots, assets, contributions, settings, trades: transactions });
@@ -1800,11 +1841,12 @@ function allocationRows(allocation: EmailAllocationSummary): EmailRankedRow[] {
   const largest = Math.max(0, ...allocation.classes.map((gap) => gap.currentPercentage));
   const stateOf = new Map(allocation.bandRows.map((row) => [row.assetClass, row.state]));
   return allocation.classes.map((gap) => {
-    const state = stateOf.get(gap.assetClass) ?? 'in';
-    const offTarget = state !== 'in';
+    // No state = held without a target (`allocation.untargeted`).
+    const state = stateOf.get(gap.assetClass);
+    const offTarget = state === 'above' || state === 'below';
     return {
       label: gap.label,
-      caption: `target ${formatPercentageIt(gap.targetPercentage, 1)} · ${state === 'in' ? 'in banda' : state === 'above' ? 'sopra la banda' : 'sotto la banda'}`,
+      caption: state ? `target ${formatPercentageIt(gap.targetPercentage, 1)} · ${state === 'in' ? 'in banda' : state === 'above' ? 'sopra la banda' : 'sotto la banda'}` : 'senza target',
       amount: formatPercentageIt(gap.currentPercentage, 1),
       trailing: `${gap.differencePp >= 0 ? '+' : '−'}${formatNumberIt(Math.abs(gap.differencePp), 1)} pp`,
       ...(offTarget ? { trailingSign: 'negative' as const } : {}),
@@ -2158,6 +2200,7 @@ export function generateEmailHtml(data: MonthlyEmailData, comparisonData?: Perio
     // The leverage rides in the footer: in the scope it pushed a 390px phone 1px sideways (the head
     // row does not wrap; seen in the F1b render, 2026-09-28).
     const leverage = allocation.hasLeveragedExposure ? ` Leva ${formatLeverage(allocation.leverageRatio)}: le quote sono esposizioni sul capitale investito.` : '';
+    const classesReading = describeClasses(allocation.bandRows, allocation.untargeted);
     const footer: Narrative = [
       ...(describeBalanceFooter({ frozen: allocation.frozen, excluded: allocation.excluded, netWorth: data.currentNetWorth }) ?? []),
       { text: `${allocation.frozen.count + allocation.excluded.count > 0 ? ' ' : ''}Valori di fine periodo, ruoli di oggi; target ${allocation.fromGoals ? 'derivati dagli obiettivi' : 'di Impostazioni'}, banda ${describeBand(allocation.band)}.${leverage}` },
@@ -2169,7 +2212,7 @@ export function generateEmailHtml(data: MonthlyEmailData, comparisonData?: Perio
       emailTile({
         eyebrow: 'Allocazione',
         scope: `${formatEur(allocation.marketValue)} allocati`,
-        reading: data.reviewDue ? [...(describeClasses(allocation.bandRows) ?? []), { text: `${describeClasses(allocation.bandRows) ? ' ' : ''}${data.reviewDue}.` }] : (describeClasses(allocation.bandRows) ?? undefined),
+        reading: data.reviewDue ? [...(classesReading ?? []), { text: `${classesReading ? ' ' : ''}${data.reviewDue}.` }] : (classesReading ?? undefined),
         body: emailRankedRows(allocationRows(allocation)),
         footer,
       }),
