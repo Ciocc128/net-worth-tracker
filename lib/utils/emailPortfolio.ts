@@ -37,7 +37,7 @@ import {
   type RebalanceRule,
 } from '@/lib/utils/allocationUtils';
 import { activeClassGaps, buildPageBandRows, offTargetGaps, selectCountedGaps, summarizeClassGaps, summarizeHoldings, type ClassBandRow, type ClassGap, type HoldingsGroup } from '@/lib/utils/allocazioneSummary';
-import { buildRebalanceReview } from '@/lib/utils/rebalanceReview';
+import { buildRebalanceReview, defaultSaleCost } from '@/lib/utils/rebalanceReview';
 import { unitPriceEur } from '@/lib/utils/costBasisEur';
 import type { ModelPortfolio } from '@/types/modelPortfolio';
 import type { SavedReviewOrder } from '@/types/rebalanceReview';
@@ -147,6 +147,8 @@ export function summarizeEmailAllocation(input: {
     date: string;
     model: Pick<ModelPortfolio, 'weights'> | null;
     losses: TaxLossRow[];
+    /** The model or the saved reviews could not be read: each can cancel or replace a sale, so none is announced. */
+    unverified?: boolean;
     /** The orders of a confirmed review still open; absent without one. */
     openOrders?: Pick<SavedReviewOrder, 'side' | 'status' | 'amountEur' | 'reason'>[];
   };
@@ -169,7 +171,9 @@ export function summarizeEmailAllocation(input: {
 
   const classes = activeClassGaps(summarizeClassGaps(allocation.byAssetClass));
   const { counted, untargeted } = selectCountedGaps(classes);
-  const review = buildRebalanceReview({
+  // The period-end copies carry a EUR price, so a native cost beside it would read as euro: the cost is the real asset's.
+  const realAssets = new Map(input.assets.map((asset) => [asset.id, asset]));
+  const review = input.review.unverified ? null : buildRebalanceReview({
     date: input.review.date,
     cashInEur: 0,
     rule: input.rule,
@@ -178,7 +182,7 @@ export function summarizeEmailAllocation(input: {
     model: input.review.model,
     losses: input.review.losses,
     activePlan: null,
-    deps: { valueOf: calculateAssetValue, priceOf: unitPriceEur },
+    deps: { valueOf: calculateAssetValue, priceOf: unitPriceEur, costOf: (asset) => defaultSaleCost(realAssets.get(asset.id) ?? asset) },
   });
   const subCategories: EmailSubCategoryGap[] = Object.entries(sleeves).map(([key, data]) => {
     const separator = key.indexOf(':');

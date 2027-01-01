@@ -369,6 +369,8 @@ function noSaleClause(row: ClassBandRow, rule: RebalanceRule): string {
       return 'la revisione confermata non ha altre vendite da registrare';
     case 'noTarget':
       return 'oggi il target è 0%, quindi alla revisione non si vende';
+    case 'unverified':
+      return "se c'è da vendere lo dice Ordini";
     default:
       return 'con la tua regola alla revisione non si vende';
   }
@@ -425,6 +427,7 @@ function stateHeadline(group: ClassBandRow[], review?: AllocazioneReviewInput | 
     case 'noSale':
       if (lead.noSaleWhy === 'belowMinimum') return `${names} ${where}, sotto l'ordine minimo: nessuna vendita.`;
       if (lead.noSaleWhy === 'rule') return `${names} ${where} di prova: con la tua regola nessuna vendita.`;
+      if (lead.noSaleWhy === 'unverified') return `${names} ${where}.`;
       if (lead.noSaleWhy === 'openReview') return `${names} ${where}: nessun'altra vendita da registrare.`;
       return `${names} ${where}: nessuna vendita alla revisione.`;
     case 'openSale':

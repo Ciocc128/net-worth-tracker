@@ -40,6 +40,12 @@ email di chi ha un piano attivo, che oggi non lo leggono.
 7. Le email usano lo stesso motore sui valori di fine periodo, con il modello e lo zainetto salvati. Una classe senza target ha
    la didascalia «senza target»; con una revisione confermata e aperta valgono i suoi ordini.
 
+8. Nelle email una lettura fallita non vale «niente di salvato». Modello o revisioni illeggibili: lo stato della classe resta, la
+   vendita no («se c'è da vendere lo dice Ordini»). Impostazioni illeggibili, o traguardi illeggibili quando decidono i target: il
+   riquadro Allocazione non c'è.
+9. L'importo in Bilanciamento è l'**esposizione** che l'ordine toglie (D-RB9); Ordini mostra gli euro da vendere. Coincidono senza leva:
+   con uno strumento a leva 2× un ordine di 1.200 € toglie 2.400 € di esposizione.
+
 ## 4. Casi di riferimento (a mano)
 
 Portafogli da 20.000 €, quote da 100 € salvo E, «Taglia il sovrappeso», ordine minimo predefinito.
@@ -67,3 +73,20 @@ Nelle email A e D oggi annunciano la vendita; attesi gli stessi esiti della pagi
 - I casi A–E sono test che falliscono senza la correzione, in pagina; A e D anche nelle email.
 - Per ogni caso le classi vendute dal titolo, da «Per classe» e da Ordini coincidono.
 - Le suite esistenti di Allocazione e delle email restano verdi.
+
+## 7. Review del diff (Codex, 01/01/2027)
+
+Su `99bddd5d`: «approvabile con correzioni», 4 bloccanti, tutti nelle email, riprodotti e accolti. I casi sono in
+`__tests__/emailAllocationReads.test.ts`, che passa dalle letture vere di `buildPeriodEmailData`.
+
+| Rilievo | Correzione |
+| --- | --- |
+| B1 un PMC in dollari letto come euro: lo strumento sembra in perdita e la vendita di 2.500 € sparisce | il costo è quello dello strumento vero (`costOf`), non della copia a fine periodo; senza un costo in euro è sconosciuto |
+| B2 modello illeggibile: si annuncia una vendita che non c'è | `unverified`: nessuna vendita detta né negata; un ordine già confermato resta |
+| B3 revisioni illeggibili: torna una proposta nuova al posto dell'ordine confermato | come B2 |
+| B4 impostazioni illeggibili: target e regola predefiniti fanno vendere chi usa «Solo versamenti» | niente riquadro Allocazione né «revisione da fare»; lo stesso se i target vengono dai traguardi e questi non si leggono |
+| N3 importo di Ordini ed esposizione diversi con la leva | § 3.9 |
+| N4 i test non passavano dalle letture | il file qui sopra |
+
+**Aperti, decide il proprietario**: N1, azzerando il target dopo la conferma una vendita aperta sparisce dagli avvisi (§ 3.1 contro
+§ 3.4); N2, nelle email una classe tornata in banda non nomina la vendita confermata ancora da registrare.

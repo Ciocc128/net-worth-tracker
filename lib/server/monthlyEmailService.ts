@@ -571,7 +571,7 @@ function formatAllocationForPrompt(emailData: MonthlyEmailData): string[] {
   const allocation = emailData.allocation;
   const header = '--- ALLOCAZIONE vs TARGET (come la pagina Allocazione) ---';
   if (!allocation) {
-    return [header, 'Non calcolabile per questo periodo (lo snapshot di fine periodo non ha il dettaglio per strumento, o non c\'è nulla di allocato). Non stimare scostamenti dai target.', ''];
+    return [header, 'Non calcolabile per questo periodo (lo snapshot di fine periodo non ha il dettaglio per strumento, non c\'è nulla di allocato, o i target non si sono potuti leggere). Non stimare scostamenti dai target.', ''];
   }
   const lines = [
     header,
@@ -1562,15 +1562,13 @@ async function readReturnReceipts(
   });
 }
 
-/** The model portfolio's weights: they only choose WHICH instrument the review sells, so a failed read does not cost the tile. */
+/**
+ * The model portfolio's weights, `null` when none is saved. Throws on a failed read: what the model leaves out is sold
+ * first, so without it the review can find a sale where there is none.
+ */
 async function readModelWeights(userId: string): Promise<Pick<ModelPortfolio, 'weights'> | null> {
-  try {
-    const weights = (await adminDb.collection('modelPortfolios').doc(userId).get()).data?.()?.weights;
-    return Array.isArray(weights) ? { weights: weights as ModelPortfolio['weights'] } : null;
-  } catch (error) {
-    console.error(`[emailPortfolio] Model portfolio read failed for user ${userId}:`, error);
-    return null;
-  }
+  const weights = (await adminDb.collection('modelPortfolios').doc(userId).get()).data?.()?.weights;
+  return Array.isArray(weights) ? { weights: weights as ModelPortfolio['weights'] } : null;
 }
 
 /**
@@ -1649,6 +1647,9 @@ async function buildEmailPortfolio(input: {
   // The orders of a confirmed review still open are the ones the allocation tile announces.
   let reviewDue: string | null = null;
   let openOrders: SavedReviewOrder[] | undefined;
+  let reviewUnverified = false;
+  // A failed read is not «nothing saved»: the default targets and rule would judge a portfolio that is not the user's.
+  const settingsKnown = settingsRead.status === 'fulfilled';
   try {
     const reviewsSnap = await adminDb.collection('rebalanceReviews').where('userId', '==', userId).get();
     const reviews = reviewsSnap.docs.map((doc) => doc.data()).filter((data) => typeof data.date === 'string');
@@ -1656,15 +1657,26 @@ async function buildEmailPortfolio(input: {
       reviews.map((data) => ({ date: data.date as string, status: data.status as SavedReview['status'], createdAt: reportDate(data.createdAt) ?? new Date(0), orders: (data.orders ?? []) as SavedReviewOrder[] })),
     )?.orders;
     const status = reviewStatus(getItalyDateIso(), resolveReviewEvery(resolveRebalanceRule(settings)), lastConfirmedReviewDate(reviews.map((data) => ({ date: data.date as string }))));
-    reviewDue = describeEmailReviewDue(status, year, month);
+    if (settingsKnown) reviewDue = describeEmailReviewDue(status, year, month);
   } catch (error) {
+    reviewUnverified = true;
     console.error(`[emailPortfolio] Rebalance reviews read failed for user ${userId}:`, error);
   }
 
   // Allocazione on the period-end snapshot, with the page's effective targets.
   let allocation: EmailAllocationSummary | null = null;
   const current = chain.find((s) => s.year === year && s.month === month);
-  if (current) {
+  const goalsDecide = !!settings?.goalBasedInvestingEnabled && !!settings.goalDrivenAllocationEnabled;
+  const targetsKnown = settingsKnown && (!goalsDecide || goalsRead.status === 'fulfilled');
+  if (!targetsKnown) console.error(`[emailPortfolio] Targets unread for user ${userId}: allocation left out`);
+  if (current && targetsKnown) {
+    let model: Pick<ModelPortfolio, 'weights'> | null = null;
+    try {
+      model = await readModelWeights(userId);
+    } catch (error) {
+      reviewUnverified = true;
+      console.error(`[emailPortfolio] Model portfolio read failed for user ${userId}:`, error);
+    }
     try {
       const { targets, fromGoals } = resolveEffectiveTargets({
         settings,
@@ -1678,7 +1690,7 @@ async function buildEmailPortfolio(input: {
         targets,
         fromGoals,
         rule: resolveRebalanceRule(settings),
-        review: { date, model: await readModelWeights(userId), losses: liveTaxLosses(settings?.taxLosses, date), openOrders },
+        review: { date, model, losses: liveTaxLosses(settings?.taxLosses, date), unverified: reviewUnverified, openOrders },
       });
     } catch (error) {
       console.error(`[emailPortfolio] Allocation failed for user ${userId}:`, error);

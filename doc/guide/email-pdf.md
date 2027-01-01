@@ -330,7 +330,8 @@ PDF half seen from inside the section, this is the recipe for both surfaces.
   is the only way for the page to differ.
 - **The allocation tile's sales are the review engine's** (D-BV2): `summarizeEmailAllocation` runs `buildRebalanceReview` on the
   period-end values, with the saved model and carry-forward, or reads the open confirmed review. A class without a target is
-  «senza target» and out of the verdict. Blind spot: an active accumulation plan is not read, so the email can still name a
+  «senza target» and out of the verdict. A failed read is never «nothing saved»: with the model or the reviews unread no sale is
+  said (`unverified`), with the settings unread the tile is left out (`__tests__/emailAllocationReads.test.ts`). Blind spot: an active accumulation plan is not read, so the email can still name a
   sale that the plan makes unnecessary.
 - **A pension fund before its start month is «altre variazioni»**: with `pensionReturnStartMonth` = 2026-08 the ten
   contributions of the real account (2.177 €, all effective in August) are not attributed in August and the fund's

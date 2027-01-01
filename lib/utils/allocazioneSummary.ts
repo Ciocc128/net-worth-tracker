@@ -281,8 +281,11 @@ export interface ClassBandRow {
   reentryMonth: MonthKey | null;
   /** Where the active plan leaves the class, against this row's band; null without an active plan. */
   planEnd: { percentage: number; targetPercentage: number; state: ClassBandState; month: MonthKey } | null;
-  /** Only with `cure === 'noSale'`: the engine's reason, a target of 0 today, or the saved band (`rule`). */
-  noSaleWhy?: 'belowMinimum' | 'noCandidate' | 'coveredByOtherSale' | 'noTarget' | 'rule' | 'openReview';
+  /**
+   * Only with `cure === 'noSale'`: the engine's reason, a target of 0 today, the saved band (`rule`), or `unverified`:
+   * nobody could ask the engine, so neither a sale nor its absence can be said.
+   */
+  noSaleWhy?: 'belowMinimum' | 'noCandidate' | 'coveredByOtherSale' | 'noTarget' | 'rule' | 'openReview' | 'unverified';
   /** The sale the review makes on the SAVED band while the band being tried says none (D-SP15); absent otherwise. */
   ruleSale?: { cure: 'sellToHalfBand' | 'sellToTarget' | 'openSale'; excessEur: number };
 }
@@ -385,7 +388,7 @@ export function buildPageBandRows(
       return announcesSale(row) ? { ...row, ...sale } : { ...row, ruleSale: sale };
     });
   }
-  if (!review) return rows;
+  if (!review) return rows.map((row) => (announcesSale(row) ? { ...row, cure: 'noSale', noSaleWhy: 'unverified', excessEur: 0 } : row));
   return rows.map((row) => {
     const sales = review.orders.filter((order) => order.side === 'sell' && order.reason.assetClass === row.assetClass);
     const announces = announcesSale(row);
