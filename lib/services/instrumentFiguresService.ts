@@ -13,7 +13,7 @@
 import { collection, doc, getDocFromServer, getDocsFromServer, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import { docToAssetTransaction } from '@/lib/services/assetTransactionService';
-import { dividendReceiptsFromDocs } from '@/lib/services/dividendReceiptsService';
+import { dividendReceiptsFromDocs } from '@/lib/utils/dividendReceipt';
 import type { InstrumentPrice } from '@/lib/utils/instrumentReturn';
 import type { DividendReceipt } from '@/lib/utils/performanceAttribution';
 import { ASSET_TRANSACTIONS_COLLECTION, type AssetTransaction } from '@/types/assetTransactions';

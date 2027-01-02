@@ -1,3 +1,5 @@
+import type { DistinctIncomeReview } from '@/lib/utils/incomeMatching';
+
 // WARNING: If you add a type here, also update:
 // - DividendTable.tsx (type badge map)
 // - DividendDetailsDialog.tsx (type labels + badge map)
@@ -38,6 +40,13 @@ export interface Dividend {
   // filtered by ProvisionalCouponBanner — keep those in sync.
   isProvisional?: boolean;
   expenseId?: string; // Reference to corresponding expense entry (if synced)
+  // The income the owner typed by hand and then said is THIS payment (lib/server/incomeMatches.ts, D-REN54).
+  // Several payments can name the same one. While it is set the payment is never credited again; the app
+  // does not own that row: it never edits or deletes it. Exclusive with `expenseId`.
+  matchedExpenseId?: string;
+  // The incomes the owner said are another payment, by their id, each with the two versions looked at: when
+  // one of them changes the question is asked again (lib/utils/incomeMatching.ts).
+  distinctIncomeReviews?: Record<string, DistinctIncomeReview & { reviewedAt?: Date }>;
   // True once the owner changed an auto-generated record's quantity or amounts by hand (PUT). Such a
   // record is never recomputed or deleted by the ledger hook or the cron (doc/dividendi-quantita RQ10).
   // Absent = false; no migration.

@@ -85,6 +85,8 @@ async function readCreditableAccount(
 export type DividendPayment =
   | { kind: 'written'; expenseId: string; amount: number }
   | { kind: 'alreadyPaid'; expenseId: string }
+  /** The owner said an income typed by hand is this payment: crediting it would count it twice (D-REN54). */
+  | { kind: 'manuallyLinked'; expenseId: string }
   | { kind: 'notPayable' };
 
 /**
@@ -119,6 +121,10 @@ export async function payDividend(
       }
       const existingExpenseId = dividendSnap.data()?.expenseId as string | undefined;
       if (existingExpenseId) return { payment: { kind: 'alreadyPaid', expenseId: existingExpenseId } as const };
+      // Read here, in the transaction that would credit: a link confirmed a moment ago is found, and one confirmed
+      // a moment later finds the payment (lib/server/incomeMatches.ts).
+      const matchedExpenseId = dividendSnap.data()?.matchedExpenseId as string | undefined;
+      if (matchedExpenseId) return { payment: { kind: 'manuallyLinked', expenseId: matchedExpenseId } as const };
       const current = { ...(dividendSnap.data() as Dividend), id: dividend.id };
       if (isPayable && !isPayable(current)) return { payment: { kind: 'notPayable' } as const };
       const paymentDate = toDate(current.paymentDate);
@@ -165,7 +171,7 @@ export async function payDividend(
   }
 }
 
-/** `payDividend` for a caller that wants a row whatever the date: returns its id, also when it was already there. */
+/** `payDividend` for a caller that wants a row whatever the date: returns its id, also when it was already there or is the one the owner linked. */
 export async function createExpenseFromDividend(
   dividend: Dividend,
   categoryId: string,
@@ -371,8 +377,8 @@ export async function syncDividendExpenses(
 
   for (const dividend of dividends) {
     try {
-      // Skip if expense already exists
-      if (dividend.expenseId) {
+      // Skip if expense already exists, or the owner linked the one typed by hand
+      if (dividend.expenseId || dividend.matchedExpenseId) {
         results.skipped++;
         continue;
       }
@@ -384,15 +390,10 @@ export async function syncDividendExpenses(
         continue;
       }
 
-      await createExpenseFromDividend(
-        dividend,
-        category.categoryId,
-        category.categoryName,
-        category.subCategoryId,
-        category.subCategoryName
-      );
-
-      results.created++;
+      // Paid or linked since the list was read: nothing was written, and nothing is reported as created.
+      const payment = await payDividend(dividend, category);
+      if (payment.kind === 'written') results.created++;
+      else results.skipped++;
     } catch (error) {
       console.error(`Error syncing dividend ${dividend.id}:`, error);
       results.failed++;

@@ -171,6 +171,11 @@ describe('RA4 — the account’s own token is neither 401 nor 403', () => {
 
   it.each(accountRows.map((row) => [keyOf(row), row] as const))('a member of the shared account: %s', async (_key, row) => {
     const status = await call(row, 'owner-1', { uid: 'member-1' });
+    if (row.memberStatus) {
+      expect(status).toBe(row.memberStatus);
+      expect(fake.writes).toEqual([]);
+      return;
+    }
     expect([401, 403]).not.toContain(status);
   }, 20_000);
 

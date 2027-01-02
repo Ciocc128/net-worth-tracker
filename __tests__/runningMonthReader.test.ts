@@ -25,7 +25,7 @@ import { createPortfolioSnapshot } from '@/lib/server/portfolioSnapshot';
 import { rebuildAllExpenseTotals } from '@/lib/server/expenseTotals';
 import { readPerformanceExpenses } from '@/lib/server/performanceExpenses';
 import { calculatePerformanceForPeriod, prepareMonthlyReturnsHeatmap, resolvePerformanceSetup, type PerformanceInputs } from '@/lib/services/performanceService';
-import { dividendReceiptsFromDocs } from '@/lib/services/dividendReceiptsService';
+import { dividendReceiptsFromDocs } from '@/lib/utils/dividendReceipt';
 import { AGGREGATED_ROW_PREFIX } from '@/lib/utils/expenseTotals';
 import { externalFlowOf } from '@/lib/utils/cashFlowMap';
 import { MAX_CHANGED_EXPENSE_ROWS } from '@/lib/utils/expenseFingerprint';
@@ -117,7 +117,7 @@ async function open(period: TimePeriod = 'ALL', rows?: Expense[]) {
     settings: { riskFreeRate: 0, dividendIncomeCategoryId: DIV, ...settings },
     contributions: revived('pensionContributions'),
     trades: revived('assetTransactions'),
-    dividends: dividendReceiptsFromDocs(list('dividends').map(({ data }) => ({ data: () => data }))),
+    dividends: dividendReceiptsFromDocs(list('dividends').map(({ id, data }) => ({ id, data: () => data }))),
   } as unknown as PerformanceInputs;
   const setup = resolvePerformanceSetup(inputs, answer.capture, now);
   const { base } = setup;

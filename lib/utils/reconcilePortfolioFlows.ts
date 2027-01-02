@@ -1,6 +1,8 @@
 import type { CashFlowData, PensionBoundaryFlow, PortfolioBoundaryFlow } from '@/types/performance';
 import { mergePensionFlows, mergePortfolioFlows, monthKeyOf, externalFlowOf } from './cashFlowMap';
-import { buildReturnFlowAdjustments, mergeReturnAdjustments, payerInsideBase, type ReturnFlowContext } from './returnFlows';
+import { buildReturnFlowAdjustments, distributionNetEur, mergeReturnAdjustments, payerInsideBase, uniqueReceipts, type ReturnFlowContext } from './returnFlows';
+import { groupByIncome } from './incomeMatching';
+import { resolveIncomeReviews } from './incomeReviews';
 import { cellKeyOf, italyMonthStart, parseItalyMonthLabel } from './expenseTotals';
 import { classifyContribution } from './performanceBase';
 import { valueEffectMonth } from './pensionReturn';
@@ -159,28 +161,30 @@ export function getCashFlowsFromExpenses(
 /** Resolve amounts once for the full reading. Each caller then takes whole observed pairs. */
 export function prepareProjection(expenses: Expense[], context: ReturnFlowContext, category: string | undefined,
   pension: PensionBoundaryFlow[], portfolio: PortfolioBoundaryFlow[], start: Date, end: Date) {
+  const landsInside = (row: Expense) => appliedBalanceEffectsOf(row).some(leg => !context.excludedAssetIds.includes(leg.assetId));
   const invalidSavings = new Set<string>();
   const invalidAmounts = new Set<string>();
   const unique = new Map<string, Expense>();
-  const named = new Map(context.dividends.filter(d => d.expenseId).map(d => [d.expenseId, d]));
+  const named = groupByIncome(uniqueReceipts(context.dividends));
   for (const original of expenses) {
     // The registry supplies the euro net for a named credit. The native amount never enters savings.
-    const receipt = category && original.type === 'income' && original.categoryId === category ? named.get(original.id) : undefined;
-    const net = receipt?.netAmountEur ?? (receipt?.currency && receipt.currency !== 'EUR' ? undefined : receipt?.netAmount);
-    const row = receipt && original.currency && original.currency !== 'EUR' && net != null && Number.isFinite(net)
+    // Several payments can share one credit: the net is that of them all.
+    const group = category && original.type === 'income' && original.categoryId === category ? named.get(original.id) : undefined;
+    const net = group?.reduce<number>((sum, receipt) => sum + (distributionNetEur(receipt) ?? NaN), 0);
+    const row = group && original.currency && original.currency !== 'EUR' && net != null && Number.isFinite(net)
       ? { ...original, currency: 'EUR' as const, amount: net } : original;
     const key = JSON.stringify([row.userId, row.id]);
     const month = monthKeyOf(row.date);
     if (row.type !== 'transfer' && ((row.currency && row.currency !== 'EUR') || !Number.isFinite(row.amount))) {
-      if (receipt) {
+      if (group) {
         // An outside credit needs a net only for an applied deposit inside a Cashflow interval.
-        if (!payerInsideBase(context, receipt) && appliedBalanceEffectsOf(row).some(leg => !context.excludedAssetIds.includes(leg.assetId))) {
-          invalidSavings.add(month);
-        }
+        if (group.some(receipt => !payerInsideBase(context, receipt)) && landsInside(row)) invalidSavings.add(month);
       } else if (category && row.type === 'income' && row.categoryId === category) invalidAmounts.add(month);
       else invalidSavings.add(month);
       continue;
     }
+    // Payers on both sides of the boundary: without every net nobody can say which part came from outside.
+    if (group && !Number.isFinite(net) && landsInside(row) && new Set(group.map(receipt => payerInsideBase(context, receipt))).size > 1) invalidSavings.add(month);
     const previous = unique.get(key);
     if (previous && JSON.stringify(previous) !== JSON.stringify(row)) {
       invalidAmounts.add(month);
@@ -235,6 +239,7 @@ export function prepareProjection(expenses: Expense[], context: ReturnFlowContex
   const savings = getCashFlowsFromExpenses(grouped, start, end, category);
   // Named receipts need the original income IDs. Only the fee add-back uses grouped rows.
   const corrections = buildReturnFlowAdjustments(originals, context, category, start, end, grouped);
+  const reviewsIn = resolveIncomeReviews(originals, context, category);
   const boundary = context.boundary;
   const legs = resolveRowLegs(originals, context.trades, boundary?.accounts ?? new Set());
   const byMonth = new Map<string, typeof legs>();
@@ -290,6 +295,7 @@ export function prepareProjection(expenses: Expense[], context: ReturnFlowContex
       context.dividends.some(d => pair.months.includes(monthKeyOf(d.paymentDate)) && !context.excludedAssetIds.includes(d.assetId)));
     return {
       cashFlows, incompletePayerHistory,
+      incomeReviews: reviewsIn(first, last),
       pensionInternalFlow: effectivePension.reduce((sum, flow) =>
         flow.kind === 'transfer' && flow.month >= first && flow.month <= last ? sum + flow.amount : sum, 0),
       uncertainTiming: selected.some(interval => interval.uncertainTiming),

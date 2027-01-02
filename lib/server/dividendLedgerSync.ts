@@ -46,7 +46,7 @@ export async function recalculateOpenPayment(input: {
     ]);
     const payment = paymentDoc.data() as Dividend | undefined;
     const asset = assetDoc.data() as Asset | undefined;
-    if (!payment || !asset || payment.expenseId || payment.manuallyEdited === true) return 'unchanged';
+    if (!payment || !asset || payment.expenseId || payment.matchedExpenseId || payment.manuallyEdited === true) return 'unchanged';
 
     const dividend = { ...payment, exDate: toDate(payment.exDate), paymentDate: toDate(payment.paymentDate) };
     const plan = planPaymentRecalculation({ dividend, asset, transactions, now });

@@ -269,7 +269,12 @@ export async function createDividend(
         exDate,
         dividendData.dividendType
       );
-      await adminDb.collection(DIVIDENDS_COLLECTION).doc(docId).set(cleanedData);
+      const ref = adminDb.collection(DIVIDENDS_COLLECTION).doc(docId);
+      await adminDb.runTransaction(async (tx) => {
+        // A payment the owner linked to an income is kept whole: without its link the cron would credit it again.
+        if ((await tx.get(ref)).data()?.matchedExpenseId) return;
+        tx.set(ref, cleanedData);
+      });
     } else {
       // Manual dividends: preserve random ID behaviour
       const docRef = await adminDb.collection(DIVIDENDS_COLLECTION).add(cleanedData);
@@ -581,6 +586,8 @@ export async function deleteUpcomingCouponsForAsset(
   const batch = adminDb.batch();
   const removedRowDates: Date[] = [];
   querySnapshot.docs.forEach(doc => {
+    // The owner linked it to an income typed by hand: it was paid, and deleting it would forget the answer.
+    if (doc.data().matchedExpenseId) return;
     const expenseId = doc.data().expenseId as string | undefined;
     if (expenseId) {
       batch.delete(adminDb.collection('expenses').doc(expenseId));
@@ -618,6 +625,8 @@ export async function deleteUpcomingFinalPremiumForAsset(
   const batch = adminDb.batch();
   const removedRowDates: Date[] = [];
   querySnapshot.docs.forEach(doc => {
+    // The owner linked it to an income typed by hand: it was paid, and deleting it would forget the answer.
+    if (doc.data().matchedExpenseId) return;
     const expenseId = doc.data().expenseId as string | undefined;
     if (expenseId) {
       batch.delete(adminDb.collection('expenses').doc(expenseId));

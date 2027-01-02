@@ -6,7 +6,7 @@ import { CAPTURE_MAX_BYTES, SNAPSHOT_CAPTURES_COLLECTION, buildSnapshotCapture, 
 
 const at = (iso: string) => Timestamp.fromDate(new Date(iso));
 const CREATED = new Timestamp(at('2025-03-08T10:00:00Z').seconds, 123_456_000);
-const none: CaptureSources = { expenses: [], trades: [], dividends: [], contributions: [] };
+const none: CaptureSources = { expenses: [], trades: [], dividends: [], contributions: [], incomeLinks: [] };
 const build = (sources: Partial<CaptureSources>) =>
   buildSnapshotCapture({ userId: 'owner-1', captureId: 'capture-1', year: 2025, month: 3, capturedAt: at('2025-03-10T18:00:00Z'), captureDay: '2025-03-10', sources: { ...none, ...sources } });
 const row = (data: Record<string, unknown>, id = 'row-1') => ({ id, createTime: CREATED, data });
@@ -22,6 +22,7 @@ describe('what a copied row keeps', () => {
       trades: [{ id: 'trade-1', createTime: '2025-03-08T10:00:00.123456000Z', quantity: 3, pricePerUnit: 100.123456789 }],
       dividends: [],
       contributions: [],
+      incomeLinks: [],
     });
     expect(capture).toMatchObject({ schemaVersion: 1, captureId: 'capture-1', captureDay: '2025-03-10', oversize: false });
   });

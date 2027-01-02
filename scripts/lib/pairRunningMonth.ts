@@ -27,6 +27,9 @@ export async function pairRunningMonth(db: Firestore, userId: string): Promise<v
     ofMonth('dividends', 'paymentDate'),
     db.collection('pensionContributions').where('userId', '==', userId).get(),
   ]);
+  const copiedIncomes = new Set(expenses.filter((row) => row.data.type === 'income').map((row) => row.id));
+  const inMonth = new Set(dividends.map((row) => row.id));
+  const all = await db.collection('dividends').where('userId', '==', userId).get();
   const { capture } = buildSnapshotCapture({
     userId,
     captureId: randomUUID(),
@@ -43,6 +46,9 @@ export async function pairRunningMonth(db: Firestore, userId: string): Promise<v
           return italyMonthLabel(italyMonthOf(effect.toDate())) === italyMonthLabel(month);
         })
         .map(copied),
+      incomeLinks: all.docs
+        .filter((doc) => !inMonth.has(doc.id) && copiedIncomes.has(doc.data().matchedExpenseId))
+        .map((doc) => ({ dividendId: doc.id, incomeId: doc.data().matchedExpenseId as string })),
     },
   });
   await db.collection(SNAPSHOT_CAPTURES_COLLECTION).doc(userId).set(capture);

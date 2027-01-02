@@ -278,6 +278,26 @@ export const dividendSyncRequestSchema = z.object({
   subCategoryId: z.string().optional().nullable(),
 });
 
+const documentIdSchema = z.string().min(1).max(200).regex(/^[^/]+$/);
+const reviewedReceiptsSchema = z.array(z.object({ id: documentIdSchema, version: z.string().max(1000) })).min(1).max(50);
+
+/** POST /api/dividends/income-matches: the owner's answer, with what was on screen when it was given (ren1.md § 3.3). */
+export const incomeMatchRequestSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.enum(['confirm', 'distinct']),
+    userId: documentIdSchema,
+    incomeId: documentIdSchema,
+    incomeVersion: z.string().max(1000),
+    receipts: reviewedReceiptsSchema,
+    /** The payments the income was linked to on screen; empty for a new link. */
+    linkedIds: z.array(documentIdSchema).max(50),
+  }),
+  z.object({ action: z.literal('unlink'), userId: documentIdSchema, incomeId: documentIdSchema }),
+  z.object({ action: z.literal('reopen'), userId: documentIdSchema, incomeId: documentIdSchema, receiptIds: z.array(documentIdSchema).min(1).max(50) }),
+]);
+
+export type IncomeMatchRequest = z.infer<typeof incomeMatchRequestSchema>;
+
 /** Covers the server-relevant subset of DividendFormData fields. */
 export const dividendDataSchema = z.object({
   assetId: z.string().min(1),

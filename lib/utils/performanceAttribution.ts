@@ -48,6 +48,8 @@
  * Zero Firebase imports: a pure function of its inputs, like every `*Summary` module.
  */
 
+import type { DividendType } from '@/types/dividend';
+import type { DistinctIncomeReview } from '@/lib/utils/incomeMatching';
 import { uniqueReceipts, distributionGrossEur } from './returnFlows';
 import type { Asset, MonthlySnapshot } from '@/types/assets';
 import type { CashFlowData, PeriodMonth } from '@/types/performance';
@@ -270,6 +272,15 @@ export type DividendReceipt = {
   taxAmountEur?: number;
   /** The cashflow row the record was synced to, if any (`Dividend.expenseId`). */
   expenseId?: string;
+  /** The income typed by hand that the owner said is this payment (`Dividend.matchedExpenseId`, D-REN54). */
+  matchedExpenseId?: string;
+  /** A link saved after the running month was copied: no figure reads it before the next copy. */
+  savedMatchId?: string;
+  /** The incomes the owner said are NOT this payment (`Dividend.distinctIncomeReviews`): they silence a warning, no figure reads them. */
+  distinctIncomeReviews?: Record<string, DistinctIncomeReview>;
+  /** What a warning calls the payment. */
+  assetName?: string;
+  dividendType?: DividendType;
   /** The currency of the amounts, and the euros one unit of it was converted at. */
   currency?: string;
   exchangeRate?: number;
