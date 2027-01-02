@@ -269,6 +269,9 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
   const incomeReview = useIncomeReviews(ownerId, dividends, now);
   const sendIncomeMatch = useIncomeMatch(ownerId);
   const incomeNotice = useMemo(() => paymentsIncomeNotice(incomeReview.cases), [incomeReview.cases]);
+  // Pagamenti opens for a question and stays open once it is answered: the row must not close under the answer.
+  const [hadIncomeNotice, setHadIncomeNotice] = useState(false);
+  if (incomeNotice && !hadIncomeNotice) setHadIncomeNotice(true);
   const reviewIds = useMemo(() => new Set(incomeReview.cases.flatMap((c) => c.receipts.map((receipt) => receipt.id))), [incomeReview.cases]);
   const answerBlock = describeAnswerBlock({ isDemo, isOwner: !isSharedView });
 
@@ -407,7 +410,7 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
     route: 'cashflow',
     tab: 'dividends',
     sections: nothingRecorded ? NO_SECTIONS : statsError ? DIVIDEND_SECTIONS_STATS_FAILED : DIVIDEND_SECTIONS,
-    defaultOpen: provisionalCoupons.length > 0 || incomeNotice ? PAGAMENTI_OPEN_BY_DEFAULT : undefined,
+    defaultOpen: provisionalCoupons.length > 0 || hadIncomeNotice ? PAGAMENTI_OPEN_BY_DEFAULT : undefined,
     restId: DIVIDENDS_REST_ID,
   });
   // At 768 the same rows on two columns; on a tablet in landscape the index beside the verdict and
