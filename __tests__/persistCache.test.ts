@@ -127,6 +127,7 @@ describe('every key builder under a persisted prefix', () => {
     'expenses.all',
     'expenses.bounds',
     'expenses.categories',
+    'expenses.dividendIncomes',
     'expenses.fingerprint',
     'expenses.flows',
     'expenses.month',

@@ -53,6 +53,7 @@ const DECLARED: Record<string, Declaration> = {
   'lib/services/payslipService.ts': { kind: 'no-call', reason: 'clears linkedPayslipId only, when a payslip is deleted (DB3)' },
   // ── readers ──
   'lib/server/performanceExpenses.ts': { kind: 'no-call', reason: 'reads only, in a read-only transaction' },
+  'lib/services/incomeMatchClient.ts': { kind: 'no-call', reason: 'reads the dividend category and the linked rows, writes nothing' },
   'lib/server/incomeMatches.ts': { kind: 'no-call', reason: 'reads the income a payment is linked to, writes the dividends only' },
   'lib/server/runningMonthReader.ts': { kind: 'no-call', reason: 'reads only, in a read-only transaction' },
   'lib/services/performanceReadingClient.ts': { kind: 'no-call', reason: 'reads the rows for Rendimenti and its PDF, writes none' },
