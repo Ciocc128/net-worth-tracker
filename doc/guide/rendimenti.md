@@ -21,6 +21,13 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   exchange rates before the base. With either notice below 768px the lead tile uses a 100px chart,
   closer spacing and an inline companion label. Without notices the phone keeps its 120px chart.
   Recheck both states at 390px. Never drop a notice to meet the budget.
+  - **A payment and an income typed by hand** (stage 2, 2027-01-02; `lib/utils/incomeMatching.ts`, `lib/utils/incomeReviews.ts`).
+  They are paired by category and month only to ask; the owner's answer is on the dividend (`matchedExpenseId`, or
+  `distinctIncomeReviews` with the versions looked at). `metrics.incomeReviews` is measured with the figures and drives the
+  amber box (`incomeNotice`, first under the verdict), the PDF notes, the email's sentence and the AI's count (never a name
+  or an id). The dialog asks on the LIVE documents, so a question already answered says so. An answer that touches the
+  running month changes nothing until the next copy, and `awaitingSnapshotNotice` says it. The writing rules are in
+  [cashflow-dividendi.md](cashflow-dividendi.md) § Dividends and Coupons.
   - Read regressions count calls at the service boundary. With caller inputs, cold and forced
     readings fetch one flow list each, a persisted hit none (`performanceInputs`). A custom
     answer moved to its actual fingerprint is reused (`performanceQueries`). Each annual PDF reads

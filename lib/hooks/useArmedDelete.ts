@@ -36,7 +36,7 @@ export function hasArmedConfirm(): boolean {
  * a refetch that is about to remove the row; a handler that returns nothing: after 5 s). The marker is put
  * on the DOM, not in state: the close costs no render, and a row that unmounts takes it along.
  */
-export function useArmedDelete(ref: RefObject<HTMLButtonElement | null>, onDelete: () => void | Promise<unknown>) {
+export function useArmedDelete(ref: RefObject<HTMLElement | null>, onDelete: () => void | Promise<unknown>) {
   const [armed, setArmed] = useState(false);
   const reopenTimer = useRef<number | null>(null);
 

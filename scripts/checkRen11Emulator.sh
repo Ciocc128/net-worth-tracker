@@ -26,3 +26,7 @@ TZ=UTC npx vitest run __tests__/ren15bEmulator.test.ts
 # REN15b, reader: the pair read back, a row that changed month, a new snapshot between two calls.
 TZ=Europe/Rome npx vitest run __tests__/ren15bReaderEmulator.test.ts
 TZ=UTC npx vitest run __tests__/ren15bReaderEmulator.test.ts
+
+# REN1, stage 2: a payment linked to an income typed by hand, against the payment itself and against another answer.
+TZ=Europe/Rome npx vitest run __tests__/ren1Emulator.test.ts
+TZ=UTC npx vitest run __tests__/ren1Emulator.test.ts

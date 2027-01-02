@@ -43,6 +43,8 @@ export interface RouteRow {
   request: (account: string) => RouteRequest;
   /** The status a stranger gets when the design answers «not found» rather than 403. */
   strangerStatus?: 404;
+  /** The status a member of the shared account gets when only the owner may ask. */
+  memberStatus?: 403;
   /** Secret rows: the environment variable holding the secret, and where the secret travels. */
   secret?: { env: 'CRON_SECRET' | 'WIKI_INGEST_SECRET'; in: 'header' | 'body' };
   /** A short note: the review point the row concerns, or why it is shaped as it is. */
@@ -117,6 +119,10 @@ export const ROUTE_TABLE: RouteRow[] = [
   },
   { route: 'dividends/[dividendId]', method: 'PUT', kind: 'resource', request: (account) => ({ body: { updates: { netAmount: 50 } }, params: { dividendId: `div-${account}` } }), note: 'A4, RS5' },
   { route: 'dividends/[dividendId]', method: 'DELETE', kind: 'resource', request: (account) => ({ params: { dividendId: `div-${account}` } }), note: 'A4, RS5' },
+  {
+    route: 'dividends/income-matches', method: 'POST', kind: 'owner', memberStatus: 403, note: 'D-REN54: the owner alone answers',
+    request: (account) => ({ body: { action: 'unlink', userId: account, incomeId: 'income-1', incomeVersion: null, linked: [{ id: 'dividend-1', version: 'v' }] } }),
+  },
   { route: 'dividends/scrape', method: 'POST', kind: 'owner', request: (account) => ({ body: { userId: account, assetId: `asset-${account}` } }), note: 'A3' },
   { route: 'dividends/stats', method: 'GET', kind: 'owner', request: query() },
   { route: 'dividends/sync-expenses', method: 'POST', kind: 'owner', request: (account) => ({ body: { userId: account, categoryId: `cat-${account}` } }), note: 'A1, RS1–RS4' },

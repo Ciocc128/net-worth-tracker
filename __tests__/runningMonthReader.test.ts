@@ -25,7 +25,7 @@ import { createPortfolioSnapshot } from '@/lib/server/portfolioSnapshot';
 import { rebuildAllExpenseTotals } from '@/lib/server/expenseTotals';
 import { readPerformanceExpenses } from '@/lib/server/performanceExpenses';
 import { calculatePerformanceForPeriod, prepareMonthlyReturnsHeatmap, resolvePerformanceSetup, type PerformanceInputs } from '@/lib/services/performanceService';
-import { dividendReceiptsFromDocs } from '@/lib/services/dividendReceiptsService';
+import { dividendReceiptsFromDocs } from '@/lib/utils/dividendReceipt';
 import { AGGREGATED_ROW_PREFIX } from '@/lib/utils/expenseTotals';
 import { externalFlowOf } from '@/lib/utils/cashFlowMap';
 import { MAX_CHANGED_EXPENSE_ROWS } from '@/lib/utils/expenseFingerprint';
@@ -117,7 +117,7 @@ async function open(period: TimePeriod = 'ALL', rows?: Expense[]) {
     settings: { riskFreeRate: 0, dividendIncomeCategoryId: DIV, ...settings },
     contributions: revived('pensionContributions'),
     trades: revived('assetTransactions'),
-    dividends: dividendReceiptsFromDocs(list('dividends').map(({ data }) => ({ data: () => data }))),
+    dividends: dividendReceiptsFromDocs(list('dividends').map(({ id, data }) => ({ id, data: () => data }))),
   } as unknown as PerformanceInputs;
   const setup = resolvePerformanceSetup(inputs, answer.capture, now);
   const { base } = setup;
@@ -522,6 +522,21 @@ describe('a part of the net worth: measured flows (M)', () => {
     const page = await open();
     expectMarch(page, (50 / 993.5) * 100, -13);
     expect(sumDividendsByAsset(page.setup.measured.dividends, new Date('2025-03-01'), new Date('2025-03-31')).get('etf')).toBe(50);
+  });
+
+  it.each([
+    ['credited', {}, 1],
+    ['whose account was gone when it settled', { settlementSkipped: ['conto'] }, 0],
+    ['still to settle', { balancePending: true }, 0],
+  ])('A10 — linked by hand to an income of 28 February %s: paid only if that money moved', async (_label, more, counted) => {
+    await start();
+    await coupon('03-10', { matchedExpenseId: 'row' });
+    await movement('row', '02-28', 37, { categoryId: DIV, linkedCashAssetId: 'conto' });
+    await captured();
+    change('expenses/row', more);
+    const page = await open();
+    expect(page.capture.sources?.dividends).toHaveLength(counted);
+    expect(page.capture.waiting?.filter(({ source }) => source === 'dividends').map(({ reason }) => reason)).toEqual(counted ? [] : ['row-not-counted']);
   });
 
   it('A11 — a dividend of the 20th is in neither the flows nor the attribution', async () => {

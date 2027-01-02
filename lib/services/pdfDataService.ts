@@ -632,14 +632,14 @@ async function preparePerformanceData(
     // Closed months live, the running month from the copy of its snapshot: the page's own resolution (D-REN82).
     const captureDay = measuredCaptureDay(capture, now);
     const expenses = measuredExpenses(rows, capture, now);
-    const { snapshots, contributions, trades, dividends } = measuredInputs(
+    const { snapshots, contributions, trades, dividends, waitingDividends } = measuredInputs(
       { snapshots: [...allSnapshots].sort((a, b) => a.year - b.year || a.month - b.month), contributions: liveContributions, trades: liveTrades, dividends: liveDividends },
       capture,
       now
     );
     const base = resolvePerformanceBase({ snapshots, assets, contributions, settings, trades });
     // The page's branch corrections (doc/rendimenti-misura § 5.2): registry, ledger, exclusions.
-    const returnFlows: ReturnFlowContext = { dividends, trades, transfers, contributions, contributionContext: base.contributionContext, boundary: base.boundary, excludedAssetIds: base.excludedAssetIds };
+    const returnFlows: ReturnFlowContext = { dividends, waitingDividends, trades, transfers, contributions, contributionContext: base.contributionContext, boundary: base.boundary, excludedAssetIds: base.excludedAssetIds };
 
     // Calculate base performance metrics on the projected snapshots, both flow channels merged in
     const metrics = await calculatePerformanceForPeriod(

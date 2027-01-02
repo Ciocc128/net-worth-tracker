@@ -62,6 +62,7 @@ vi.mock('@/lib/services/dashboardOverviewInvalidation.server', () => ({
 import {
   createExpenseFromDividend,
   deleteExpenseForDividend,
+  payDividend,
   updateDividendAndIncome,
 } from '@/lib/services/dividendIncomeService';
 import { updateDividend } from '@/lib/services/dividendService';
@@ -197,6 +198,19 @@ describe('createExpenseFromDividend', () => {
 
     expect(second).toBe(first);
     expect(balanceOf('directa')).toBe(1012.35);
+  });
+});
+
+describe('a payment the owner linked to an income typed by hand (D-REN54)', () => {
+  it('is not credited again: no row, no balance, the link as it was', async () => {
+    seed({ assetAccount: 'directa' });
+    const linked = dividend({ matchedExpenseId: 'manual' });
+    fake.docs.set('dividends/div-1', { ...linked });
+
+    expect(await payDividend(linked, { categoryId: 'cat-1', categoryName: 'Dividendi' }, { now: NOW, isPayable: () => true })).toEqual({ kind: 'manuallyLinked', expenseId: 'manual' });
+    expect([...fake.docs.keys()].filter((key) => key.startsWith('expenses/'))).toEqual([]);
+    expect(balanceOf('directa')).toBe(1000);
+    expect(fake.docs.get('dividends/div-1')).toEqual({ ...linked });
   });
 });
 

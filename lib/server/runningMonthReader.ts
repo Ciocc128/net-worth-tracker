@@ -16,7 +16,7 @@ import type { ItalyMonth } from '@/types/expenseTotals';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { EXPENSE_CHANGE_MARGIN_MS } from '@/lib/utils/expenseFingerprint';
 import { italyMonthEnd, italyMonthLabel, italyMonthOf, italyMonthStart, monthIndex } from '@/lib/utils/expenseTotals';
-import { countMovements, hasFutureTrade, readCopiedRows, resolveMoves, type PresentDocument } from '@/lib/utils/captureResolution';
+import { copiedIncomeId, countMovements, expenseWaits, hasFutureTrade, readCopiedLinks, readCopiedRows, resolveMoves, type PresentDocument } from '@/lib/utils/captureResolution';
 import type { CapturedRow, CapturedRows, RunningMonthCapture, WithheldReason } from '@/lib/utils/runningMonth';
 import { CAPTURE_SCHEMA_VERSION, jsonValue, preciseIso, SNAPSHOT_CAPTURES_COLLECTION } from '@/lib/utils/runningMonthCapture';
 import { snapshotHasFigures } from '@/lib/utils/snapshotDocument';
@@ -71,13 +71,16 @@ async function presentOf(tx: Transaction, ownerId: string, collection: string, f
 
 const readAll = async (tx: Transaction, refs: DocumentReference[]) => (refs.length > 0 ? tx.getAll(...refs) : []);
 
-/** Of the expenses the copied dividends name and the copy does not hold, those dated in a closed month. */
+/**
+ * Of the expenses the copied dividends name and the copy does not hold, those dated in a closed month that moved their
+ * account: a pending or skipped credit is no proof of a payment there either (D-REN76).
+ */
 async function closedRowsNamed(tx: Transaction, ownerId: string, rows: CapturedRows, month: ItalyMonth): Promise<string[]> {
   const copied = new Set(rows.expenses.map((row) => row.id));
-  const named = new Set(rows.dividends.map((row) => row.expenseId).filter((id): id is string => typeof id === 'string' && id !== '' && !copied.has(id)));
+  const named = new Set(rows.dividends.map(copiedIncomeId).filter((id): id is string => id !== undefined && !copied.has(id)));
   const docs = await readAll(tx, [...named].map((id) => adminDb.collection('expenses').doc(id)));
   return docs
-    .filter((doc) => doc.data()?.userId === ownerId)
+    .filter((doc) => doc.data()?.userId === ownerId && expenseWaits({ ...doc.data(), id: doc.id }) === null)
     .flatMap((doc) => present(doc, 'date'))
     .filter((doc) => monthIndex(italyMonthOf(doc.date)) < monthIndex(month))
     .map((doc) => doc.id);
@@ -131,7 +134,8 @@ export async function readRunningMonthIn(tx: Transaction, ownerId: string, now: 
   const capturedAt = copy.capturedAt as Timestamp;
   const captureDay = copy.captureDay as string;
   const rows = typeof copy.rows === 'string' ? readCopiedRows(copy.rows, month) : null;
-  if (!rows) return withheld('unreadable');
+  const incomeLinks = rows ? readCopiedLinks(copy.rows as string) : null;
+  if (!rows || incomeLinks === null) return withheld('unreadable');
   if (hasFutureTrade(rows, captureDay)) return withheld('future-trade');
 
   const [expenses, trades, dividends] = await Promise.all([
@@ -154,5 +158,5 @@ export async function readRunningMonthIn(tx: Transaction, ownerId: string, now: 
   // What waits is in the key too: a dividend can start to count because its row moved, with no copied id removed.
   const outOfTheCopy = [removed.expenses, removed.trades, removed.dividends].map((ids) => [...ids].sort());
   const captureKey = keyOf([ownerId, label, 'ready', null, copy.captureId, outOfTheCopy, waiting.map(({ source, row }) => `${source}:${row.id}`).sort()]);
-  return { ...month, state: 'ready', captureKey, captureDay, snapshot: snapshotOnTheWire(snapshot), sources, waiting };
+  return { ...month, state: 'ready', captureKey, captureDay, snapshot: snapshotOnTheWire(snapshot), sources, waiting, ...(incomeLinks ? { incomeLinks } : {}) };
 }

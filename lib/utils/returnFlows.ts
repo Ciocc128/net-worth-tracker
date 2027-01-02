@@ -32,7 +32,8 @@
  *
  * WHO PAID (§ 5.3, D-RM3)
  * A distribution of the month is a registry record (`paymentDate` in the window, gross and tax from
- * the record) or an income row in the dividend category that no record names (`Dividend.expenseId`):
+ * the record) or an income row in the dividend category that no record names (`linkedIncomeId`: the row the
+ * app wrote for it, or the one the owner linked by hand, which several records can share):
  * the interest of an account, a row typed by hand; gross = the row, tax = 0. The payer is inside the
  * base when the record's `assetId` is not excluded, when the row's account (`linkedCashAssetId`) is
  * not excluded, or — a row with no account — always. A payer OUTSIDE the base is not return: if it
@@ -56,6 +57,7 @@ import type { Expense } from '@/types/expenses';
 import type { DividendReceipt } from '@/lib/utils/performanceAttribution';
 import { italyMonthStart } from '@/lib/utils/expenseTotals';
 import { monthKeyOf } from '@/lib/utils/cashFlowMap';
+import { groupByIncome, linkedIncomeId, measuredIncomeIds } from '@/lib/utils/incomeMatching';
 
 /** What the corrections read besides the expenses: the dividend registry, the trade ledger, the base's exclusions. */
 export interface ReturnFlowContext {
@@ -64,6 +66,8 @@ export interface ReturnFlowContext {
   transfers?: Expense[];
   contributionContext?: ContributionContext;
   dividends: DividendReceipt[];
+  /** Payments of the running month with no credit yet: they count in no figure, only in the question to the owner (ren1.md § 3.3). */
+  waitingDividends?: DividendReceipt[];
   trades: AssetTransaction[];
   /** The `assetId`s outside the base (`PerformanceBaseResolution.excludedAssetIds`). */
   excludedAssetIds: string[];
@@ -143,7 +147,7 @@ function resolveDistributions(
   // A record names its row whatever the window: the two can fall in different months.
   const namedRows = new Set<string>();
   for (const dividend of uniqueReceipts(context.dividends)) {
-    if (dividend.expenseId) namedRows.add(dividend.expenseId);
+    for (const id of measuredIncomeIds(dividend)) namedRows.add(id);
     if (!inWindow(dividend.paymentDate)) continue;
     out.push({
       date: dividend.paymentDate,
@@ -166,6 +170,22 @@ function resolveDistributions(
   }
 
   return out;
+}
+
+/** The euro net of a record; undefined for a foreign one never converted. */
+export const distributionNetEur = (receipt: DividendReceipt): number | undefined =>
+  receipt.netAmountEur ?? (receipt.currency && receipt.currency !== 'EUR' ? undefined : receipt.netAmount);
+
+/**
+ * How much of one credit, 0 to 1, was paid by instruments outside the base. Several payments can share a credit, and
+ * the account received it once: it is split by their nets.
+ */
+function outsideShare(group: DividendReceipt[], context: ReturnFlowContext): number {
+  const outside = group.filter((receipt) => !payerInsideBase(context, receipt));
+  if (outside.length === 0 || outside.length === group.length) return outside.length === 0 ? 0 : 1;
+  const netOf = (receipts: DividendReceipt[]) => receipts.reduce((sum, receipt) => sum + (distributionNetEur(receipt) ?? 0), 0);
+  const total = netOf(group);
+  return total > 0 ? netOf(outside) / total : 0;
 }
 
 /** What the base distributed in a window, in euro. */
@@ -241,12 +261,13 @@ export function buildReturnFlowAdjustments(
 
   // Only an applied, named credit omitted from savings crosses from an outside payer.
   const excluded = new Set(context.excludedAssetIds);
-  const outsideCredits = new Set(context.dividends.filter(d => d.expenseId && !payerInsideBase(context, d)).map(d => d.expenseId));
+  const credits = groupByIncome(uniqueReceipts(context.dividends));
   for (const row of expenses) {
-    if (!dividendCategoryId || row.categoryId !== dividendCategoryId || row.type !== 'income' ||
-        !outsideCredits.has(row.id) || !inWindow(row.date)) continue;
+    if (!dividendCategoryId || row.categoryId !== dividendCategoryId || row.type !== 'income' || !inWindow(row.date)) continue;
+    const share = outsideShare(credits.get(row.id) ?? [], context);
+    if (share === 0) continue;
     for (const leg of appliedBalanceEffectsOf(row)) {
-      if (!excluded.has(leg.assetId)) add(row.date, leg.delta, 0);
+      if (!excluded.has(leg.assetId)) add(row.date, share === 1 ? leg.delta : roundToCents(leg.delta * share), 0);
     }
   }
   for (const distribution of resolveDistributions(expenses, context, dividendCategoryId, startDate, endDate)) {
@@ -296,10 +317,14 @@ export function mergeReturnAdjustments(cashFlows: CashFlowData[], adjustments: M
  * performance cache key: the registry by month (payer, gross, tax, named row) and the sale taxes.
  */
 export function returnFlowTokens(context: ReturnFlowContext): string[] {
-  const tokens = context.dividends.map(
-    d => `d${monthKeyOf(d.paymentDate)}:${JSON.stringify([d.id, getItalyDateIso(d.paymentDate), d.assetId, d.currency,
-      d.netAmount, d.netAmountEur, d.grossAmount, d.grossAmountEur, d.taxAmount, d.taxAmountEur, d.expenseId])}`
-  );
+  const receiptToken = (d: DividendReceipt) =>
+    `${monthKeyOf(d.paymentDate)}:${JSON.stringify([d.id, getItalyDateIso(d.paymentDate), d.assetId, d.currency,
+      d.netAmount, d.netAmountEur, d.grossAmount, d.grossAmountEur, d.taxAmount, d.taxAmountEur, d.expenseId, d.matchedExpenseId, d.savedMatchId, d.releasedMatchId,
+      // The cached payload carries the warning too: an answer that moves no figure still changes it, and so does the name it prints.
+      Object.entries(d.distinctIncomeReviews ?? {}).map(([id, review]) => [id, review.receiptVersion, review.incomeVersion]).sort((a, b) => a[0].localeCompare(b[0])),
+      linkedIncomeId(d) ? null : [d.assetName, d.dividendType]])}`;
+  const tokens = context.dividends.map(d => `d${receiptToken(d)}`);
+  for (const waiting of context.waitingDividends ?? []) tokens.push(`w${receiptToken(waiting)}`);
   for (const trade of context.trades) {
     tokens.push(JSON.stringify([trade.id, trade.assetId, trade.type, trade.date, trade.createdAt, trade.isBaseline,
       trade.quantity, trade.priceEur, trade.fees, trade.withheldTaxEur, trade.linkedCashAssetId, trade.settlementSkipped]));

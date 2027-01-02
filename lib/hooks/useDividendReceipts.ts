@@ -10,7 +10,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
 import { datedRead } from '@/lib/query/listReads';
 import { queryKeys } from '@/lib/query/queryKeys';
 import { getDividendReceipts } from '@/lib/services/dividendReceiptsService';
-import type { DividendReceipt } from '@/lib/utils/performanceAttribution';
+import type { MatchableReceipt } from '@/lib/utils/incomeMatching';
 
 /**
  * Every dividend record of the owner, as receipts.
@@ -26,7 +26,7 @@ export function useDividendReceipts(ownerId: string | undefined) {
 
 /** The receipts query as options, for an imperative `queryClient.fetchQuery` on the hook's own cache. */
 export function dividendReceiptsQueryOptions(ownerId: string) {
-  return queryOptions<DividendReceipt[]>({
+  return queryOptions<MatchableReceipt[]>({
     queryKey: queryKeys.dividendReceipts.all(ownerId),
     queryFn: datedRead(() => getDividendReceipts(ownerId)),
   });

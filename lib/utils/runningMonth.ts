@@ -13,7 +13,7 @@ import type { Expense } from '@/types/expenses';
 import type { ItalyMonth } from '@/types/expenseTotals';
 import type { PensionContribution } from '@/types/pension';
 import type { DividendReceipt } from '@/lib/utils/performanceAttribution';
-import { getItalyDayBoundsUtc } from '@/lib/utils/dateHelpers';
+import { getItalyDateIso, getItalyDayBoundsUtc } from '@/lib/utils/dateHelpers';
 import { italyMonthEnd, italyMonthLabel, italyMonthOf, monthIndex, parseItalyMonthLabel } from '@/lib/utils/expenseTotals';
 import { valueEffectMonth } from '@/lib/utils/pensionReturn';
 import { snapshotFromData } from '@/lib/utils/snapshotDocument';
@@ -27,7 +27,7 @@ export type CapturedRow = Record<string, unknown> & { id: string };
 export type CaptureSourceName = 'expenses' | 'trades' | 'dividends' | 'contributions';
 export type CapturedRows = Record<CaptureSourceName, CapturedRow[]>;
 
-/** A copied document that does not count yet (§ 2.1). No figure reads it before REN1 (D-REN54). */
+/** A copied document that does not count yet (§ 2.1). No figure reads it; the unpaid dividends feed the questions to the owner. */
 export interface WaitingRow {
   source: CaptureSourceName;
   reason: 'after-capture-day' | 'balance-pending' | 'no-day' | 'settlement-skipped' | 'not-paid' | 'row-not-counted';
@@ -46,6 +46,14 @@ export interface RunningMonthCapture extends ItalyMonth {
   /** The movements that count. */
   sources?: CapturedRows;
   waiting?: WaitingRow[];
+  /** Payments of other months whose income is in the copy, as they were linked when it was taken. Absent = an older copy, which did not look. */
+  incomeLinks?: IncomeLink[];
+}
+
+/** One link made by hand between a payment and the income it is. */
+export interface IncomeLink {
+  dividendId: string;
+  incomeId: string;
 }
 
 /** The route did not answer: what was read before for the running month is not used again (§ 4.2 rule 5). */
@@ -99,8 +107,39 @@ interface MeasuredLists {
   contributions: PensionContribution[];
 }
 
-/** The four lists the base, the flows, the attribution and the invested capital are computed from. */
-export function measuredInputs<T extends MeasuredLists>(inputs: T, capture: RunningMonthCapture, now: Date): T {
+/**
+ * A closed payment with the link the copy knew, when its income is a copied row (ren1.md § 3.3 «Read»): the income of the
+ * running month stops counting as interest only from the copy that was taken with the link, and keeps not counting until
+ * the next one, also when the payment now names another income. Any other link is of closed months, and is read live.
+ */
+function withCopiedLink(receipt: DividendReceipt, linkedInCopy: Map<string, string>, copiedIncomes: Set<string>): DividendReceipt {
+  if (!receipt.id) return receipt;
+  const live = receipt.matchedExpenseId;
+  const copied = linkedInCopy.get(receipt.id);
+  const measured = { ...receipt };
+  if (copied && copied !== live && copiedIncomes.has(copied)) measured.releasedMatchId = copied;
+  if (live && copied !== live && copiedIncomes.has(live)) {
+    measured.matchedExpenseId = undefined;
+    measured.savedMatchId = live;
+  }
+  return measured;
+}
+
+/** A copied payment with what the copy cannot say and no figure reads: its name, the answers given since. */
+function withLiveAnswers(copied: DividendReceipt, live: DividendReceipt | undefined): DividendReceipt {
+  if (!live) return copied;
+  const isAnsweredSince = !copied.expenseId && copied.matchedExpenseId !== live.matchedExpenseId;
+  return {
+    ...copied,
+    assetName: live.assetName,
+    dividendType: live.dividendType,
+    distinctIncomeReviews: live.distinctIncomeReviews,
+    ...(isAnsweredSince ? { savedMatchId: live.matchedExpenseId, releasedMatchId: copied.matchedExpenseId } : {}),
+  };
+}
+
+/** The four lists the base, the flows, the attribution and the invested capital are computed from, and the payments that wait. */
+export function measuredInputs<T extends MeasuredLists>(inputs: T, capture: RunningMonthCapture, now: Date): T & { waitingDividends: DividendReceipt[] } {
   const open = openIndex(capture, now);
   const closed = (date: Date) => monthIndex(italyMonthOf(date)) < open;
   const isClosedMonth = (label: string) => {
@@ -110,8 +149,18 @@ export function measuredInputs<T extends MeasuredLists>(inputs: T, capture: Runn
   const snapshots = inputs.snapshots.filter((snapshot) => monthIndex(snapshot) < open);
   if (measuredCaptureDay(capture, now) && capture.snapshot) snapshots.push(snapshotFromData(capture.snapshot));
   // Keep the closed version when an existing receipt moved into the captured month.
-  const dividends = copiedRows(capture, now, 'dividends').map((row) => withDates<DividendReceipt>(row, ['paymentDate']));
-  const closedDividends = inputs.dividends.filter(d => closed(d.paymentDate));
+  const liveById = new Map(inputs.dividends.flatMap((d) => (d.id ? [[d.id, d] as const] : [])));
+  const fromCopy = (row: CapturedRow) => withLiveAnswers(withDates<DividendReceipt>(row, ['paymentDate']), liveById.get(row.id));
+  const dividends = copiedRows(capture, now, 'dividends').map(fromCopy);
+  const waiting = measuredCaptureDay(capture, now) ? (capture.waiting ?? []) : [];
+  const waitingDividends = waiting
+    .filter(({ source, reason }) => source === 'dividends' && reason === 'not-paid')
+    .map(({ row }) => fromCopy(row))
+    // Announced for a later day: nobody can have typed its income yet.
+    .filter((d) => getItalyDateIso(d.paymentDate) <= (capture.captureDay ?? ''));
+  const copiedIncomes = new Set([...copiedRows(capture, now, 'expenses'), ...waiting.filter(({ source }) => source === 'expenses').map(({ row }) => row)].map((row) => row.id));
+  const linkedInCopy = new Map(copiedIncomes.size > 0 ? (capture.incomeLinks ?? []).map((link) => [link.dividendId, link.incomeId]) : []);
+  const closedDividends = inputs.dividends.filter(d => closed(d.paymentDate)).map((d) => withCopiedLink(d, linkedInCopy, copiedIncomes));
   const liveIds = new Set(closedDividends.map(d => d.id).filter(Boolean));
   return {
     ...inputs,
@@ -123,6 +172,7 @@ export function measuredInputs<T extends MeasuredLists>(inputs: T, capture: Runn
       ),
     ),
     dividends: [...closedDividends, ...dividends.filter(d => !d.id || !liveIds.has(d.id))],
+    waitingDividends: waitingDividends.filter((d) => !d.id || !liveIds.has(d.id)),
     contributions: joinCopied(
       inputs.contributions.filter((contribution) => isClosedMonth(valueEffectMonth(contribution))),
       copiedRows(capture, now, 'contributions').map((row) => withDates<PensionContribution>(row, ['date', 'createdAt'])),

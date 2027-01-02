@@ -49,6 +49,11 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useActiveAccount } from '@/contexts/ActiveAccountContext';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { useDividendStats } from '@/lib/hooks/useDividendStats';
+import { useIncomeMatch, useIncomeReviews } from '@/lib/hooks/useIncomeReviews';
+import { incomeVersion, linkedIncomeId, seenReceipt } from '@/lib/utils/incomeMatching';
+import { describeLinkedCredit, linkedIncomeOf, paymentsIncomeNotice } from '@/lib/utils/incomeReviewNarrative';
+import { describeAnswerBlock } from '@/lib/utils/performanceNotices';
+import { describeWriteError } from '@/lib/utils/dialogNarrative';
 import { authenticatedFetch } from '@/lib/utils/authFetch';
 import { Dividend } from '@/types/dividend';
 import { Asset } from '@/types/assets';
@@ -57,6 +62,10 @@ import { DividendTable } from './DividendTable';
 import { DividendCalendar } from './DividendCalendar';
 import { DividendRecordDetailsDialog } from './DividendRecordDetailsDialog';
 import { ProvisionalCouponBanner } from './ProvisionalCouponBanner';
+import { IncomeReviewNotice } from './IncomeReviewNotice';
+import { LinkedIncomeCredit } from './LinkedIncomeCredit';
+import { LazyIncomeReviewDialog } from './lazyIncomeReview';
+import { windowLoadFallback } from '@/components/dialogs/WindowLoadNotice';
 import { InflationRateDialog } from './InflationRateDialog';
 import { DividendiDettaglio } from './DividendiDettaglio';
 import { IncassoNettoTile } from './tiles/IncassoNettoTile';
@@ -219,7 +228,7 @@ function focusedControl(): HTMLElement | null {
 
 export function DividendTrackingTab({ dividends, assets, loading, loadFailed, onRefresh, active }: DividendTrackingTabProps) {
   const { user } = useAuth();
-  const { ownerId } = useActiveAccount();
+  const { ownerId, isSharedView } = useActiveAccount();
   const isDemo = useDemoMode();
 
   // --- Primary control: the one period axis ---
@@ -248,7 +257,23 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
   const formTriggerRef = useRef<HTMLElement | null>(null);
   const scrapeTriggerRef = useRef<HTMLElement | null>(null);
 
+  // One window on the open questions: `key` makes every opening a new visit, `incomeIds` narrows it to one income.
+  const [reviewVisit, setReviewVisit] = useState<{ key: number; incomeIds?: string[] } | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewOrigin, setReviewOrigin] = useState<string | undefined>(undefined);
+  const reviewTriggerRef = useRef<HTMLElement | null>(null);
+
   const now = useMemo(() => new Date(), []);
+
+  // The payments an income typed by hand may be, on the whole registry: a question is not of a period.
+  const incomeReview = useIncomeReviews(ownerId, dividends, now);
+  const sendIncomeMatch = useIncomeMatch(ownerId);
+  const incomeNotice = useMemo(() => paymentsIncomeNotice(incomeReview.cases), [incomeReview.cases]);
+  // Pagamenti opens for a question and stays open once it is answered: the row must not close under the answer.
+  const [hadIncomeNotice, setHadIncomeNotice] = useState(false);
+  if (incomeNotice && !hadIncomeNotice) setHadIncomeNotice(true);
+  const reviewIds = useMemo(() => new Set(incomeReview.cases.flatMap((c) => c.receipts.map((receipt) => receipt.id))), [incomeReview.cases]);
+  const answerBlock = describeAnswerBlock({ isDemo, isOwner: !isSharedView });
 
   // The server block: YOC and DPS growth. Range-free by design.
   const { data: stats, isLoading: statsLoading, isError: statsError } = useDividendStats(ownerId);
@@ -385,7 +410,7 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
     route: 'cashflow',
     tab: 'dividends',
     sections: nothingRecorded ? NO_SECTIONS : statsError ? DIVIDEND_SECTIONS_STATS_FAILED : DIVIDEND_SECTIONS,
-    defaultOpen: provisionalCoupons.length > 0 ? PAGAMENTI_OPEN_BY_DEFAULT : undefined,
+    defaultOpen: provisionalCoupons.length > 0 || hadIncomeNotice ? PAGAMENTI_OPEN_BY_DEFAULT : undefined,
     restId: DIVIDENDS_REST_ID,
   });
   // At 768 the same rows on two columns; on a tablet in landscape the index beside the verdict and
@@ -411,6 +436,32 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
     setDetailOrigin(resolveCenteredModalOrigin(triggerElement.getBoundingClientRect()));
     setDetailDividend(dividend);
     setDetailDialogOpen(true);
+  };
+
+  const openIncomeReview = (opener: HTMLElement | null, incomeIds?: string[]) => {
+    reviewTriggerRef.current = opener;
+    setReviewOrigin(opener ? resolveCenteredModalOrigin(opener.getBoundingClientRect()) : undefined);
+    setReviewVisit((visit) => ({ key: (visit?.key ?? 0) + 1, incomeIds }));
+    setReviewOpen(true);
+  };
+
+  // The record on screen, as the registry says it now: a link undone from its window must leave it.
+  const shownDividend = detailDividend && (dividends.find((d) => d.id === detailDividend.id) ?? detailDividend);
+  const matchedId = shownDividend && !shownDividend.expenseId ? shownDividend.matchedExpenseId : undefined;
+  const linkedGroup = matchedId ? dividends.filter((d) => linkedIncomeId(d) === matchedId) : [];
+  const linkedRow = linkedIncomeOf(incomeReview, matchedId);
+  const isLinkChanged = incomeReview.cases.some((c) => c.kind === 'changed' && c.incomeId === matchedId);
+
+  /** Undo the link on screen: the server refuses when the group or the income are no longer these. */
+  const handleUnlinkIncome = async (incomeId: string) => {
+    if (!ownerId || linkedRow === undefined || linkedRow === 'failed') return;
+    const request = { action: 'unlink' as const, userId: ownerId, incomeId, incomeVersion: linkedRow && incomeVersion(linkedRow), linked: linkedGroup.map(seenReceipt) };
+    try {
+      await sendIncomeMatch(request);
+      toast.success('Collegamento tolto');
+    } catch (error) {
+      toast.error(describeWriteError(error));
+    }
   };
 
   const assetsWithIsin = useMemo(() => assets.filter((a) => a.isin && a.isin.trim() !== ''), [assets]);
@@ -854,15 +905,20 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
                 collapse={sections.collapse(DIVIDEND_SECTION_IDS.pagamenti)}
                 asideWhenClosed={narrativeToText(describePaymentsCount(listDividends.length, periodList.length))}
                 notice={
-                  provisionalCoupons.length > 0 ? (
-                    <ProvisionalCouponBanner
-                      coupons={provisionalCoupons}
-                      isDemo={isDemo}
-                      onSelect={(coupon) => {
-                        setInflationCoupon(coupon);
-                        setInflationDialogOpen(true);
-                      }}
-                    />
+                  incomeNotice || provisionalCoupons.length > 0 ? (
+                    <div className="space-y-3">
+                      {incomeNotice && <IncomeReviewNotice notice={incomeNotice} onReview={openIncomeReview} />}
+                      {provisionalCoupons.length > 0 && (
+                        <ProvisionalCouponBanner
+                          coupons={provisionalCoupons}
+                          isDemo={isDemo}
+                          onSelect={(coupon) => {
+                            setInflationCoupon(coupon);
+                            setInflationDialogOpen(true);
+                          }}
+                        />
+                      )}
+                    </div>
                   ) : undefined
                 }
                 toolbar={
@@ -897,6 +953,7 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
                     onRefresh={onRefresh}
                     showTotals
                     activeDividendId={detailDividend?.id ?? null}
+                    reviewIds={reviewIds}
                     isDemo={isDemo}
                     now={now}
                   />
@@ -971,7 +1028,22 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
 
       <DividendRecordDetailsDialog
         open={detailDialogOpen}
-        dividend={detailDividend}
+        dividend={shownDividend}
+        credit={
+          matchedId && (
+            <LinkedIncomeCredit
+              credit={describeLinkedCredit(linkedGroup, linkedRow, incomeReview.dividendCategoryId, isLinkChanged)}
+              group={linkedGroup}
+              blockedReason={answerBlock}
+              onUnlink={() => handleUnlinkIncome(matchedId)}
+              onRetry={incomeReview.retry}
+              onReview={() => {
+                setDetailDialogOpen(false);
+                openIncomeReview(detailTriggerRef.current, [matchedId]);
+              }}
+            />
+          )
+        }
         onOpenChange={setDetailDialogOpen}
         onEdit={handleEdit}
         onSetInflationRate={(d) => {
@@ -981,6 +1053,24 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
         triggerOrigin={detailOrigin}
         returnFocusTo={detailTriggerRef}
       />
+
+      {ownerId && reviewVisit && (
+        <LazyIncomeReviewDialog
+          fallback={reviewOpen ? windowLoadFallback : null}
+          key={reviewVisit.key}
+          open={reviewOpen}
+          onClose={() => setReviewOpen(false)}
+          ownerId={ownerId}
+          review={incomeReview}
+          receipts={dividends}
+          incomeIds={reviewVisit.incomeIds}
+          blockedReason={answerBlock}
+          now={now}
+          nothingLeft="Ogni incasso ha già la sua risposta."
+          triggerOrigin={reviewOrigin}
+          returnFocusTo={reviewTriggerRef}
+        />
+      )}
 
       <InflationRateDialog
         open={inflationDialogOpen}

@@ -331,6 +331,27 @@ describe('runExpenseCreation', () => {
     expect(result.processedCount).toBe(0);
   });
 
+  it('skips a payment the owner linked to an income typed by hand (D-REN54)', async () => {
+    configureUserCategory();
+    collectionMocks['dividends'] = makeCollection(makeQuerySnapshot([makeDividendDoc({ matchedExpenseId: 'manual' })]));
+
+    const result = await runExpenseCreation([makeUserDoc('u1')], todayStart, todayEnd, lookbackStart);
+
+    expect(payDividendMock).not.toHaveBeenCalled();
+    expect(recalculateMock).not.toHaveBeenCalled();
+    expect(result.processedCount).toBe(0);
+  });
+
+  it('does not count a payment linked while the run was going', async () => {
+    configureUserCategory();
+    collectionMocks['dividends'] = makeCollection(makeQuerySnapshot([makeDividendDoc({})]));
+    payDividendMock.mockResolvedValueOnce({ kind: 'manuallyLinked', expenseId: 'manual' });
+
+    const result = await runExpenseCreation([makeUserDoc('u1')], todayStart, todayEnd, lookbackStart);
+
+    expect(result).toMatchObject({ processedCount: 0, errorCount: 0, processedDividends: [] });
+  });
+
   it('skips users without dividendIncomeCategoryId configured', async () => {
     collectionMocks['assetAllocationTargets'] = {
       doc: vi.fn(() => makeDocRef({ exists: true, data: () => ({}) })), // no category

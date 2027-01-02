@@ -121,6 +121,7 @@ import { resolvePerformanceBase } from '@/lib/utils/performanceBase';
 import { describeMeasurementBase } from '@/lib/utils/performanceNarrative';
 import { calculatePerformanceForPeriod } from '@/lib/services/performanceService';
 import { italyMonthStart, italyMonthEnd, monthIndex, monthFromIndex } from '@/lib/utils/expenseTotals';
+import type { ItalyMonth } from '@/types/expenseTotals';
 import type { DividendReceipt } from '@/lib/utils/performanceAttribution';
 import {
   describeCommonIncome,
@@ -543,6 +544,7 @@ function formatPeriodReturnForPrompt(emailData: MonthlyEmailData): string[] {
   return [
     '--- RENDIMENTO DEL PERIODO (TWR, come la pagina Rendimenti) ---',
     `${signedPct(periodReturn.value)} ${periodReturn.label}. ${periodReturn.baseLabel}`,
+    ...(periodReturn.incomeReview ? [periodReturn.incomeReview] : []),
     ...(periodReturn.estimate ? [periodReturn.estimate] : []),
     'Il TWR neutralizza versamenti e prelievi: misura quanto ha reso il capitale, non quanto è cresciuto il patrimonio.',
     '',
@@ -1540,18 +1542,29 @@ async function readReturnReceipts(
   windowDocs: FirebaseFirestore.QueryDocumentSnapshot[],
   expenses: Expense[],
   categoryId: string | undefined,
+  months: { first: ItalyMonth; last: ItalyMonth },
 ): Promise<DividendReceipt[]> {
   const byId = new Map(windowDocs.map(doc => [doc.id, doc]));
   const alreadyNamed = new Set(windowDocs.map(doc => doc.data().expenseId));
-  const ids = categoryId
-    ? expenses.filter(row => row.type === 'income' && row.categoryId === categoryId && !alreadyNamed.has(row.id)).map(row => row.id)
-    : [];
-  for (let offset = 0; offset < ids.length; offset += 30) {
-    const matches = await adminDb.collection('dividends')
-      .where('userId', '==', userId)
-      .where('expenseId', 'in', ids.slice(offset, offset + 30))
+  const incomeIds = categoryId ? expenses.filter(row => row.type === 'income' && row.categoryId === categoryId).map(row => row.id) : [];
+  const dividends = adminDb.collection('dividends').where('userId', '==', userId);
+  const addNamed = async (field: 'expenseId' | 'matchedExpenseId', ids: string[]) => {
+    for (let offset = 0; offset < ids.length; offset += 30) {
+      const matches = await dividends.where(field, 'in', ids.slice(offset, offset + 30)).get();
+      for (const doc of matches.docs) byId.set(doc.id, doc);
+    }
+  };
+  await addNamed('expenseId', incomeIds.filter(id => !alreadyNamed.has(id)));
+  // Several payments can share an income linked by hand: one in the window says nothing about the others.
+  await addNamed('matchedExpenseId', incomeIds);
+  const claimed = new Set([...byId.values()].flatMap(doc => [doc.data().expenseId, doc.data().matchedExpenseId]));
+  if (incomeIds.some(id => !claimed.has(id))) {
+    // An income with no payment may be one of a month next to its own (`findIncomeReviewCases`): read to ask, never to count.
+    const around = await dividends
+      .where('paymentDate', '>=', Timestamp.fromDate(italyMonthStart(monthFromIndex(monthIndex(months.first) - 1))))
+      .where('paymentDate', '<=', Timestamp.fromDate(new Date(Math.min(Date.now(), italyMonthEnd(monthFromIndex(monthIndex(months.last) + 1)).getTime()))))
       .get();
-    for (const doc of matches.docs) byId.set(doc.id, doc);
+    for (const doc of around.docs) byId.set(doc.id, doc);
   }
   return [...byId.values()].flatMap(doc => {
     const data = doc.data();
@@ -1689,7 +1702,7 @@ async function buildEmailPortfolio(input: {
       base.pensionFlows,
       base.portfolioFlows,
       {
-        dividends: await readReturnReceipts(userId, input.dividendDocs, expenses, settings?.dividendIncomeCategoryId),
+        dividends: await readReturnReceipts(userId, input.dividendDocs, expenses, settings?.dividendIncomeCategoryId, { first: { year, month: input.windowStartMonth }, last: { year, month } }),
         trades: transactions, contributions, transfers, contributionContext: base.contributionContext,
         boundary: base.boundary, excludedAssetIds: base.excludedAssetIds,
       },
@@ -2130,6 +2143,7 @@ export function generateEmailHtml(data: MonthlyEmailData, comparisonData?: Perio
           { text: `${drivers ? ' ' : ''}Rendimento del portafoglio ${data.periodReturn.label}: ` },
           { text: signedPct(data.periodReturn.value), mono: true, sign: data.periodReturn.value >= 0 ? ('positive' as const) : ('negative' as const) },
           { text: ` (TWR). ${data.periodReturn.baseLabel}` },
+          ...(data.periodReturn.incomeReview ? [{ text: ` ${data.periodReturn.incomeReview}` }] : []),
           ...(data.periodReturn.estimate ? [{ text: ` ${data.periodReturn.estimate}` }] : []),
         ]
       : []),

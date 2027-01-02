@@ -9,6 +9,7 @@
  * Pure and SDK-free: a stored Timestamp is read by its shape. The Firestore side is `lib/server/snapshotCapture.ts`.
  */
 import { firestoreDocumentBytes } from '@/lib/utils/expenseDays';
+import type { IncomeLink } from '@/lib/utils/runningMonth';
 
 /** One document per account (`{uid}`), replaced at every snapshot of the running month. Server only. */
 export const SNAPSHOT_CAPTURES_COLLECTION = 'snapshot-captures';
@@ -35,6 +36,11 @@ export interface CaptureSources {
   trades: CapturedSource[];
   dividends: CapturedSource[];
   contributions: CapturedSource[];
+  /**
+   * Payments of other months linked by hand to a copied income (ren1.md § 3.3 «Read»). Always present, empty included:
+   * a copy without the field is an older one, and nobody knows what was linked then.
+   */
+  incomeLinks: IncomeLink[];
 }
 
 /** `snapshot-captures/{uid}`. The snapshot it belongs to carries the same `captureId`. */
@@ -50,7 +56,7 @@ export interface SnapshotCapture<Instant extends StoredInstant = StoredInstant> 
   captureDay: string;
   /** The rows did not fit: `rows` is empty and the month cannot be measured. */
   oversize: boolean;
-  /** JSON of the four lists, one string exempt from indexing (firestore.indexes.json). */
+  /** JSON of the four lists and the links, one string exempt from indexing (firestore.indexes.json). */
   rows: string;
 }
 
@@ -104,6 +110,7 @@ export function buildSnapshotCapture<Instant extends StoredInstant>({ sources, .
     trades: sources.trades.map(copiedRow),
     dividends: sources.dividends.map(copiedRow),
     contributions: sources.contributions.map(copiedRow),
+    incomeLinks: sources.incomeLinks,
   });
   const capture: SnapshotCapture<Instant> = { ...head, schemaVersion: CAPTURE_SCHEMA_VERSION, oversize: false, rows };
   const bytes = firestoreDocumentBytes(SNAPSHOT_CAPTURES_COLLECTION, head.userId, capture);

@@ -2,7 +2,7 @@
 // Rendimenti: how the portfolio performed, and against how much risk — on the SAME base as the
 // Rendimenti page (`resolvePerformanceBase` in pdfDataService), named on the scope line.
 
-import { estimateNotice } from '@/lib/utils/performanceNotices';
+import { estimateNotice, incomeNoticeSentence } from '@/lib/utils/performanceNotices';
 import { PDFPage, PDFSection, PDFMetrics, PDFNote, type PDFMetric } from '../primitives/PDFTile';
 import type { PerformanceData } from '@/types/pdf';
 import type { PeriodMonth } from '@/types/performance';
@@ -84,6 +84,8 @@ export function PerformanceSection({ data, reportScope }: PerformanceSectionProp
     metrics.currentYield !== null ||
     metrics.currentYieldNet !== null;
 
+  const incomeSentence = incomeNoticeSentence(metrics.incomeReviews);
+
   const returnMetrics: PDFMetric[] = [
     { label: 'Time-weighted return', value: signedPct(metrics.timeWeightedReturn), sign: sign(metrics.timeWeightedReturn), note: estimateNotice(metrics.estimatedMonths, metrics.numberOfMonths) ?? 'annualizzato, la metrica raccomandata' },
     { label: 'CAGR', value: signedPct(metrics.cagr), sign: sign(metrics.cagr), note: 'i versamenti nel capitale iniziale' },
@@ -128,6 +130,7 @@ export function PerformanceSection({ data, reportScope }: PerformanceSectionProp
     <PDFPage eyebrow="Net Worth Tracker" section={title} footerNote={footerNote}>
       <PDFSection eyebrow={title} scope={`${periodLabel} · ${baseLabel}`} reading={describePerformanceSection(data)} ruled={false}>
         <PDFMetrics items={returnMetrics} perRow={2} />
+        {incomeSentence ? <PDFNote>{incomeSentence}</PDFNote> : null}
         <PDFNote>
           Il time-weighted return misura il portafoglio ignorando quando hai versato: è il numero da confrontare con un
           indice. Il money-weighted (IRR) misura il tuo risultato, versamenti compresi.
@@ -140,6 +143,7 @@ export function PerformanceSection({ data, reportScope }: PerformanceSectionProp
 
       <PDFSection eyebrow="Contesto" scope="quanto ci hai messo dentro">
         <PDFMetrics items={contextMetrics} perRow={2} />
+        {incomeSentence ? <PDFNote>{`Dividendi incassati: ${incomeSentence}`}</PDFNote> : null}
       </PDFSection>
 
       {hasDividendData ? (

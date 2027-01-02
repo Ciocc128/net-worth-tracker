@@ -69,6 +69,12 @@ stati verificati nell'analizzatore: il dubbio sul tree-shaking di `radix-ui` res
 
 ### Registro dei tetti alzati
 
+**2027-01-02, REN1 PR 2, cloud**. Base `2a022cb` against the branch, same session. `/dashboard/performance` grew from
+703.5 to 708.3 KB gzip for the rule that pairs payments and incomes (measured with the figures) and the warning under the
+verdict. The dialog is a chunk of its own in both pages. `/dashboard/assistant` moved from 720.9 to 721.3 KB (shared code).
+Ceilings 704 → 709 and 721 → 722 KB, to be confirmed by the owner. Dashboard, Allocazione and Cashflow were already over
+on the base and did not move (653.8, 734.3, 870.8 KB).
+
 **2026-12-31, REN1 PR 1, Mac**. On the integration base `84f2ab2e` and the local implementation,
 `/dashboard/performance` grew from 698.2 to 703.1 KB gzip for interval reconciliation, daily reads
 and estimate and FX notices. The review fixes measured 703.5 KB. Ceiling 699 → 704 KB,

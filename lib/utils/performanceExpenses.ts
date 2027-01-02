@@ -33,7 +33,7 @@ const DATE_FIELDS = ['date', 'createdAt', 'updatedAt'] as const;
 /** A row on the wire: the fields above, the dates as ISO strings. */
 export type PerformanceExpenseWire = Pick<Expense, (typeof PERFORMANCE_EXPENSE_FIELDS)[number]> & Record<(typeof DATE_FIELDS)[number], string>;
 
-export const PERFORMANCE_WIRE_VERSION = 2;
+export const PERFORMANCE_WIRE_VERSION = 3;
 
 export interface PerformanceExpensesAnswer {
   version?: number;

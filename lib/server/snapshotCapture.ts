@@ -60,6 +60,10 @@ function effectMonthOf(data: StoredData): string {
   return valueEffectMonth({ ...data, createdAt: date(data.createdAt), date: date(data.date) } as PensionContribution);
 }
 
+/** The most values Firestore takes in one `in`. */
+const IN_LIMIT = 30;
+const chunksOf = <T,>(items: T[], size: number): T[][] => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
+
 async function readSources(get: (query: Query) => Promise<QuerySnapshot>, userId: string, month: ItalyMonth): Promise<CaptureSources> {
   const start = italyMonthStart(month);
   const end = italyMonthEnd(month);
@@ -73,7 +77,17 @@ async function readSources(get: (query: Query) => Promise<QuerySnapshot>, userId
     get(adminDb.collection('pensionContributions').where('userId', '==', userId)),
   ]);
   const monthKey = `${month.year}-${String(month.month).padStart(2, '0')}`;
+  const ofThisMonth = new Set(dividends.docs.map((doc) => doc.id));
+  const incomeIds = expenses.docs.filter((doc) => doc.data().type === 'income').map((doc) => doc.id);
+  // At the same instant as the rows: a March coupon linked to an April income is in neither list above.
+  const linked = await Promise.all(
+    chunksOf(incomeIds, IN_LIMIT).map((ids) => get(adminDb.collection('dividends').where('userId', '==', userId).where('matchedExpenseId', 'in', ids))),
+  );
   return {
+    incomeLinks: linked
+      .flatMap((found) => found.docs)
+      .filter((doc) => !ofThisMonth.has(doc.id))
+      .map((doc) => ({ dividendId: doc.id, incomeId: doc.data().matchedExpenseId as string })),
     expenses: expenses.docs.map(copied),
     trades: trades.docs.map(copied),
     dividends: dividends.docs.map(copied),

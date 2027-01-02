@@ -59,6 +59,8 @@ interface DividendTableProps {
   /** Print the two totals rows (received / announced) under the table. */
   showTotals?: boolean;
   activeDividendId?: string | null;
+  /** The payments an income typed by hand may be: «Da verificare». */
+  reviewIds?: ReadonlySet<string>;
   isDemo?: boolean;
   /** "Now", passed in so the received/announced split matches the rest of the tab exactly. */
   now: Date;
@@ -68,6 +70,8 @@ type SortColumn = 'exDate' | 'paymentDate' | 'totalNet';
 
 const CELL = 'py-2.5 text-[13px]';
 const NUM = 'text-right font-mono tabular-nums';
+const NO_REVIEWS: ReadonlySet<string> = new Set();
+
 const STATE_BADGE_CLASS = 'h-4 shrink-0 border-warning-border px-1.5 py-0 text-[11px] font-normal text-warning-foreground';
 
 /**
@@ -129,7 +133,7 @@ function AmountWithConversion({
 }
 
 /** The state of a payment as words: «Attesa» for an announced one, «Provvisoria» for a coupon at its floor. */
-function PaymentStateBadges({ announced, provisional }: { announced: boolean; provisional: boolean }) {
+function PaymentStateBadges({ announced, provisional, toReview }: { announced: boolean; provisional: boolean; toReview: boolean }) {
   return (
     <>
       {announced && (
@@ -140,6 +144,11 @@ function PaymentStateBadges({ announced, provisional }: { announced: boolean; pr
       {provisional && (
         <Badge variant="outline" className={STATE_BADGE_CLASS}>
           Provvisoria
+        </Badge>
+      )}
+      {toReview && (
+        <Badge variant="outline" className={STATE_BADGE_CLASS}>
+          Da verificare
         </Badge>
       )}
     </>
@@ -187,6 +196,7 @@ function SortHeader({
 
 interface RowProps {
   dividend: Dividend;
+  toReview: boolean;
   now: Date;
   active: boolean;
   isDemo: boolean;
@@ -203,7 +213,7 @@ interface RowProps {
  * button is what the keyboard reaches and what the focus comes back to). While armed the pencil
  * gives its room to «Conferma» and the row prints what the second press does.
  */
-function DesktopRow({ dividend, now, active, isDemo, busy, onEdit, onOpenDetails, onDelete, announce }: RowProps) {
+function DesktopRow({ dividend, toReview, now, active, isDemo, busy, onEdit, onOpenDetails, onDelete, announce }: RowProps) {
   const announced = !isPaid(dividend, now);
   const name = rowName(dividend);
   const openRef = useRef<HTMLButtonElement | null>(null);
@@ -252,7 +262,7 @@ function DesktopRow({ dividend, now, active, isDemo, busy, onEdit, onOpenDetails
           >
             {dividend.assetTicker || dividend.assetName}
           </button>
-          <PaymentStateBadges announced={announced} provisional={!!dividend.isProvisional} />
+          <PaymentStateBadges announced={announced} provisional={!!dividend.isProvisional} toReview={toReview} />
         </span>
         {consequence && <span className="mt-1 block text-[11px] font-normal leading-[1.4] text-destructive">{consequence}</span>}
       </th>
@@ -317,6 +327,7 @@ export function DividendTable({
   onRefresh,
   showTotals = false,
   activeDividendId,
+  reviewIds = NO_REVIEWS,
   isDemo = false,
   now,
 }: DividendTableProps) {
@@ -420,7 +431,7 @@ export function DividendTable({
               key={dividend.id}
               type="button"
               onClick={(event) => onOpenDetails(dividend, event.currentTarget)}
-              aria-label={`Dettagli: ${rowName(dividend)}${announced ? ', attesa' : ''}`}
+              aria-label={`Dettagli: ${rowName(dividend)}${announced ? ', attesa' : ''}${reviewIds.has(dividend.id) ? ', da verificare' : ''}`}
               className={cn(
                 'flex min-h-11 w-full items-center gap-3 py-2.5 text-left transition-colors motion-reduce:transition-none',
                 'hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -430,7 +441,7 @@ export function DividendTable({
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate text-[13px] font-medium">{dividend.assetTicker || dividend.assetName}</span>
-                  <PaymentStateBadges announced={announced} provisional={!!dividend.isProvisional} />
+                  <PaymentStateBadges announced={announced} provisional={!!dividend.isProvisional} toReview={reviewIds.has(dividend.id)} />
                 </span>
                 <span className="truncate text-[11px] text-muted-foreground">
                   {dividendTypeLabels[dividend.dividendType]} · {formatDay(dividend.paymentDate)}
@@ -507,6 +518,7 @@ export function DividendTable({
               <DesktopRow
                 key={dividend.id}
                 dividend={dividend}
+                toReview={reviewIds.has(dividend.id)}
                 now={now}
                 active={activeDividendId === dividend.id}
                 isDemo={isDemo}

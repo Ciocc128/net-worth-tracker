@@ -1,3 +1,4 @@
+import type { DividendType } from '@/types/dividend';
 import { Timestamp } from 'firebase/firestore';
 
 // Time period types
@@ -109,6 +110,23 @@ export interface PensionBoundaryFlow {
   kind: 'entry' | 'contribution' | 'withdrawal' | 'transfer';
 }
 
+/** The open questions that touch a period's figures, as the page, the PDF and the email say them. */
+export interface IncomeReviews {
+  /** One open question per income row, the newest first. */
+  incomeIds: string[];
+  /** What the newest question is about. */
+  first?: {
+    kind: 'candidate' | 'changed';
+    /** The instrument; absent when the record has no name. */
+    name?: string;
+    dividendType?: DividendType;
+    /** Italian payment day, YYYY-MM-DD. */
+    day: string;
+  };
+  /** A link made, moved or undone after the running month was copied: its figures change with the next snapshot. */
+  isAwaitingSnapshot?: boolean;
+}
+
 // Portfolio performance metrics calculated over a specific time period.
 // Includes return metrics (ROI, CAGR, TWR), risk metrics (volatility, Sharpe, drawdown),
 // and cashflow analysis (income, expenses, dividends).
@@ -121,6 +139,8 @@ export interface PerformanceMetrics {
   unlinkedTrade?: boolean;
   unknownAsset?: boolean;
   unknownCurrency?: boolean;
+  /** Payments that may count twice here, or whose answer waits for the next copy (ren1.md § 3.3). Absent = none. */
+  incomeReviews?: IncomeReviews;
   // Input data
   timePeriod: TimePeriod;
   // The month the user ASKED for (Jan for YTD, today − 11 months for 1Y, the picked month for

@@ -88,6 +88,7 @@ const PERFORMANCE_CACHE_COLLECTION = 'performance-cache';
  * v11 = Italian measurement boundaries, explicit month labels and reference-month cache keys (REN11);
  * v12 = same formulas, but every payload before it may have been computed from expenses since
  * corrected: the key now carries their fingerprint, and the older ones are dropped whole (REN12a);
+ * v16 = payments linked by hand to an income, one credit for several payments, open questions in the payload (REN1, stage 2).
  * v15 = replay opening, euro receipt evidence and applied pension transfers (REN1 review).
  * v14 = observed intervals, replayed units and frozen euro valuations (REN1).
  * v13 = the running month comes from its snapshot and the copy of its movements, or is left out (REN15b).
@@ -99,7 +100,7 @@ const PERFORMANCE_CACHE_COLLECTION = 'performance-cache';
  * The `-fork` suffix makes this fork's key permanently distinct from upstream's, regardless of
  * shape, so a merge can never read a stale cache entry as fresh; an upstream bump is carried as `v{n}-fork`.
  */
-const CACHE_MATH_VERSION = 'v15-fork';
+const CACHE_MATH_VERSION = 'v16-fork';
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -911,7 +912,7 @@ export async function calculatePerformanceForPeriod(
   }
 
   const project = prepared ?? prepareProjection(expenses, returnFlows, dividendCategoryId, pensionFlows, portfolioFlows, startDate, flowEndDate);
-  const { cashFlows, estimatedMonths, unverifiedFx, uncertainTiming, pensionInternalFlow, missingMoney, incompletePayerHistory, unknownAsset, unlinkedTrade, unknownCurrency } = project(startDate, flowEndDate);
+  const { cashFlows, estimatedMonths, unverifiedFx, uncertainTiming, pensionInternalFlow, missingMoney, incompletePayerHistory, unknownAsset, unlinkedTrade, unknownCurrency, incomeReviews } = project(startDate, flowEndDate);
   if (missingMoney) {
     return { ...baseMetrics, missingMoney,
       netCashFlow: cashFlows.reduce((sum, row) => sum + row.netCashFlow, 0),
@@ -1061,6 +1062,8 @@ export async function calculatePerformanceForPeriod(
     portfolioFlow,
     flowSource,
     measuredFlowMonths, estimatedMonths, unverifiedFx, uncertainTiming, incompletePayerHistory, unknownAsset, unlinkedTrade, unknownCurrency,
+    // Absent, never undefined: the client SDK refuses to store it.
+    ...(incomeReviews ? { incomeReviews } : {}),
     numberOfMonths,
     ...yocMetrics,  // Spread YOC fields (will be populated by client via API)
     ...currentYieldMetrics,  // Spread Current Yield fields (will be populated by client via API)
@@ -1360,7 +1363,7 @@ export interface PerformanceSetup {
  * every call site on `resolvePerformanceBase` or the report silently disagrees with the page.
  */
 export function resolvePerformanceSetup(inputs: PerformanceInputs, capture: RunningMonthCapture, now: Date = new Date()): PerformanceSetup {
-  const { snapshots, assets, contributions, settings, trades, dividends } = measuredInputs(inputs, capture, now);
+  const { snapshots, assets, contributions, settings, trades, dividends, waitingDividends } = measuredInputs(inputs, capture, now);
   const base = resolvePerformanceBase({ snapshots, assets, contributions, settings, trades });
 
   // A typed rate wins (a deliberate 0% included: Sharpe becomes the raw return over volatility); with none typed the
@@ -1368,7 +1371,7 @@ export function resolvePerformanceSetup(inputs: PerformanceInputs, capture: Runn
   const riskFreeRate = resolveRiskFreeRate(settings?.riskFreeRate, inputs.anchors).value;
   const dividendCategoryId = settings?.dividendIncomeCategoryId;
 
-  const returnFlows: ReturnFlowContext = { dividends, trades, contributions, contributionContext: base.contributionContext, boundary: base.boundary, excludedAssetIds: base.excludedAssetIds };
+  const returnFlows: ReturnFlowContext = { dividends, waitingDividends, trades, contributions, contributionContext: base.contributionContext, boundary: base.boundary, excludedAssetIds: base.excludedAssetIds };
 
   const cacheKeyFor = (expenseFingerprint: string | null) =>
     buildCacheKey({ snapshots: base.snapshots, base, riskFreeRate, dividendCategoryId, returnFlows, captureKey: capture.captureKey, now, expenseFingerprint });

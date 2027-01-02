@@ -325,7 +325,8 @@ describe('fireWindows', () => {
 
 describe('the rows set aside beside a window', () => {
   it('should be asked for in the months the window covers, by the Italian calendar', () => {
-    const window = trackingWindow({ kind: 'month', year: 2026, month: 12 });
+    // A closed month reads on to today's: without a fixed date this was red from 1 January 2027.
+    const window = trackingWindow({ kind: 'month', year: 2026, month: 12 }, new Date('2026-12-15T12:00:00Z'));
     expect(monthsOfWindow(window).to).toBe('2026-12');
     expect(monthsOfWindow({ from: fromZonedTime('2026-11-01T00:00:00', 'Europe/Rome'), to: fromZonedTime('2027-01-31T23:59:59', 'Europe/Rome') })).toEqual({
       from: '2026-11',
