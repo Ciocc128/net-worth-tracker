@@ -850,7 +850,7 @@ export default function PerformancePage() {
   };
   const awaitingLink = awaitingSnapshotNotice(metrics.incomeReviews);
   const notices = [estimateNotice(metrics.estimatedMonths, metrics.numberOfMonths), fxNotice(metrics.unverifiedFx)];
-  const compact = notices.some(Boolean);
+  const compact = incomeWarning !== null || notices.some(Boolean);
   const scope = (
     <div className={cn('space-y-2', compact && 'max-tablet:space-y-1 max-tablet:[&>p]:leading-4')}>
       {incomeWarning && <div className="max-w-[920px]"><IncomeReviewNotice compact notice={incomeWarning} onReview={handleIncomeReview} /></div>}

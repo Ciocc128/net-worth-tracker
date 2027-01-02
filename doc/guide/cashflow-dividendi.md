@@ -131,6 +131,22 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 
 ## Dividends and Coupons
 
+- **Un incasso e la sua entrata manuale** (REN1 stage 2, 2027-01-02; [ren1.md §§ 3.3, 4](../rendimenti-review/ren1.md)).
+  - **One rule** (`findIncomeReviewCases`, `lib/utils/incomeMatching.ts`): a paid dividend without a credit and an income of
+    the dividend category typed by hand, in the same Italian month or one beside it, are a QUESTION. Never link by amount and date.
+  - **The answer** is written only by `POST /api/dividends/income-matches` (`lib/server/incomeMatches.ts`), owner only, on the
+    versions on screen: `confirm` (the nets must equal the income to the cent), `distinct`, `unlink` (the whole group),
+    `reopen`. It writes dividends, never the income, its account or a balance.
+  - **A linked payment is never credited again**: `payDividend`, «Sincronizza», the cron and the coupon cleanup all ask
+    `isOpenPayment`. A new path that credits or rewrites a dividend must ask it too.
+  - **The screens**: `useIncomeReviews` (live registry and incomes), `IncomeReviewNotice`, `IncomeReviewDialog` (lazy, shared
+    with Rendimenti), `LinkedIncomeCredit` in the record's details, «Da verificare» in the rows. Mount the dialog with a new
+    `key` at each opening.
+  - **Trap**: the Firestore rules answer `permission-denied` for a document that does not exist, and an `in` on the ids fails
+    whole for one of them. `getDividendIncomes` asks each linked row alone and reads that refusal as «eliminata».
+  - Suites: `ren1Matching`, `incomeReviewNarrative`, `incomeMatchClient`, `dividendIncomeService`, `dividendProcessor`,
+    `ren1Emulator` (in `scripts/checkRen11Emulator.sh`), `e2e/cashflow.dividendi-accredito.spec.ts`.
+
 - **«Sincronizza dividendi esistenti» reads the dividends on the server** (2026-11-15, `doc/sicurezza/README.md` S1,
   A1): Impostazioni › Dividendi sends `{ userId, categoryId, subCategoryId? }` — the category is the tab's DRAFT —
   and `syncDividendExpenses` reads the account's dividends (`getAllDividends`) and the category

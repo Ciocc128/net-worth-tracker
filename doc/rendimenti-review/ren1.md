@@ -4,7 +4,7 @@
 Categoria: Critico e diffuso (D-REN91)
 Motivo: resolvePerformanceBase and both merges in performanceService change capital, gains,
         TWR and the series used by charts, attribution and reports.
-Specifica: Codex | Critica: Claude (fresh session, 2026-12-30) | Codice: Codex (PR 1, owner assignment) | Review: independent provider required
+Specifica: Codex | Critica: Claude (fresh session, 2026-12-30) | Codice: Codex (PR 1, owner assignment), Claude (PR 2) | Review: independent provider required
 Verifica: independent arithmetic before code, failing regressions, UTC and Europe/Rome,
           emulator parity, read counts, cache replay and Mac checks.
 ```
@@ -654,6 +654,18 @@ branch after the first merges there. This split isolates payment writes and conf
    Repeat the Mac 390px first-screen census and `mobile:budget` with B6 alongside C1 and B4.
    Advance cache versions again when changing payloads. Test authorization, concurrency, retries
    and undo. No change to snapshot FX storage or REN15a schema. Both stages are required for REN1.
+
+   **What the code of PR 2 settles (2027-01-02).**
+   - One question per income row, newest first. A row that two months could claim is asked once.
+   - A link whose income was corrected, moved out of the category or deleted stays in force and becomes a question. A deleted
+     or recategorized income can only be released.
+   - Two receipts that name one income count the sum of their nets (noted by the review of PR 1).
+   - The warning is measured with the figures, the dialog asks on the live documents.
+   - The AI request carries the number of questions, no name, day or id.
+   - Copy beyond the sketches, to be confirmed by the owner: «Un incasso collegato è cambiato.»,
+     «L'entrata collegata non c'è più», «Collegamento salvato: Rendimenti si aggiorna con il prossimo snapshot.»,
+     «Se è lo stesso incasso, correggi prima l'importo sbagliato.», «Annulla» after «Sono due incassi»,
+     «Può rispondere solo il titolare del conto.».
 
 Undo in reverse order. Stop new confirmations first. Keep compatible readers and the payment guard
 while any manual links remain, including in rollback builds. Prove a safe backward path before release.
