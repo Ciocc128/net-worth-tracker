@@ -79,7 +79,7 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-PD | 1–11 | [previdenza-desktop](previdenza-desktop/README.md) § 6 | 2026-12-26 | 1–11 prese |
 | D-IM | 1–37 | [impegni-da-pagare](impegni-da-pagare/README.md) §§ 8, 9.6 | 2026-12-28 | prese |
 | D-CSV | 1–3 | [import-doppioni](import-doppioni/README.md) § Decisioni | 2026-12-26 | prese |
-| D-MA | 1–4 | [telefono](telefono/README.md) § Decisioni | 2027-01-02 | prese |
+| D-MA | 1–5 | [telefono](telefono/README.md) § Decisioni | 2027-01-02 | prese |
 | D-WF | 1–36 | questo file, § 2.1 | 2026-12-21/30 | prese |
 | D-EXP | 1–17 | § 2 (1–14), § 2.2 (15–17) | 2026-12-21 | prese |
 

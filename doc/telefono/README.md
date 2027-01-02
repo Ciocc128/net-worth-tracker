@@ -92,6 +92,7 @@ pensate per quei quattro usi.
 | D-MA2 | Pianificazioni e approfondimenti restano al computer: escono dal menu del telefono, un link diretto li apre ancora | toglierli del tutto | un link da un'email o un segnalibro non si rompe | presa, 2027-01-02 |
 | D-MA3 | Il riferimento è un prototipo apribile dal telefono, con i componenti veri, più le regole nella repo | Figma come fonte | andrebbe tenuto allineato a mano | presa, 2027-01-02 |
 | D-MA4 | La tabella «Uso» qui sopra dice cosa va sul telefono, cosa si riduce e cosa resta al computer | tutte le funzioni sul telefono | parte dai quattro usi del proprietario | presa, 2027-01-02 |
+| D-MA5 | Il tablet usa sempre la versione desktop, in due tempi: prima l'orizzontale con i comandi ingranditi per il dito, poi il verticale con meno colonne e la tabella Strumenti ridotta. La composizione di oggi si toglie quando il verticale è pronto | desktop solo in orizzontale (tre disegni da mantenere); lasciare la composizione di oggi (al proprietario non piace) | in orizzontale regge già; alla fine i disegni sono due, telefono e desktop | presa, 2027-01-02 |
 
 ## Regole scritte che D-MA1 cambia (da aggiornare al passo 3)
 
@@ -103,7 +104,7 @@ pensate per quei quattro usi.
 
 ## Punti aperti
 
-- **Tablet**: al proprietario la composizione di oggi non piace e valuta quella desktop. Prova del 2027-01-02 con la
+- **Tablet**: deciso con D-MA5. Resta da misurare il peso all'apertura su un tablet vero. Prova del 2027-01-02 con la
   versione desktop forzata: a 1180 × 820 regge (da ingrandire i comandi: in Patrimonio 37 su 40 sotto 44 px); a 820 × 1180
-  no (nomi spariti nei riquadri stretti, tabella Strumenti tagliata, menu sovrapposto). Da decidere.
+  no (nomi spariti nei riquadri stretti, tabella Strumenti tagliata, menu sovrapposto).
 - **Direzione**: al proprietario piacciono Revolut e lo stile Apple. Prima degli stili sceglie tra schermate di app simili.
