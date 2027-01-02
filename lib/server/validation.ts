@@ -256,6 +256,8 @@ export const performanceAnalysisRequestSchema = z.object({
     estimatedMonths: z.number().int().nonnegative().optional(),
     /** How many incomes may count twice: never which ones. */
     incomeReviewCount: z.number().int().nonnegative().optional(),
+    /** An answer saved after the running month was copied: its figures are still the old ones. */
+    isIncomeAwaitingSnapshot: z.boolean().optional(),
     numberOfMonths: finiteNumber,
     measuredFlowMonths: finiteNumber,
     startDate: isoDateSchema,
@@ -281,7 +283,8 @@ export const dividendSyncRequestSchema = z.object({
 });
 
 const documentIdSchema = z.string().min(1).max(200).regex(/^[^/]+$/);
-const reviewedReceiptsSchema = z.array(z.object({ id: documentIdSchema, version: z.string().max(1000) })).min(1).max(50);
+const seenReceiptsSchema = z.array(z.object({ id: documentIdSchema, version: z.string().max(1000) })).max(50);
+const incomeVersionSchema = z.string().max(1000);
 
 /** POST /api/dividends/income-matches: the owner's answer, with what was on screen when it was given (ren1.md § 3.3). */
 export const incomeMatchRequestSchema = z.discriminatedUnion('action', [
@@ -289,13 +292,15 @@ export const incomeMatchRequestSchema = z.discriminatedUnion('action', [
     action: z.enum(['confirm', 'distinct']),
     userId: documentIdSchema,
     incomeId: documentIdSchema,
-    incomeVersion: z.string().max(1000),
-    receipts: reviewedReceiptsSchema,
-    /** The payments the income was linked to on screen; empty for a new link. */
-    linkedIds: z.array(documentIdSchema).max(50),
+    incomeVersion: incomeVersionSchema,
+    receipts: seenReceiptsSchema.min(1),
+    /** The payments the income was linked to on screen; empty for a new link. Those not chosen become payable again. */
+    linked: seenReceiptsSchema,
   }),
-  z.object({ action: z.literal('unlink'), userId: documentIdSchema, incomeId: documentIdSchema }),
-  z.object({ action: z.literal('reopen'), userId: documentIdSchema, incomeId: documentIdSchema, receiptIds: z.array(documentIdSchema).min(1).max(50) }),
+  // `incomeVersion` null: the screen said the income is gone.
+  z.object({ action: z.literal('unlink'), userId: documentIdSchema, incomeId: documentIdSchema, incomeVersion: incomeVersionSchema.nullable(), linked: seenReceiptsSchema.min(1) }),
+  // The versions the «two payments» being taken back was given on.
+  z.object({ action: z.literal('reopen'), userId: documentIdSchema, incomeId: documentIdSchema, incomeVersion: incomeVersionSchema, receipts: seenReceiptsSchema.min(1) }),
 ]);
 
 export type IncomeMatchRequest = z.infer<typeof incomeMatchRequestSchema>;

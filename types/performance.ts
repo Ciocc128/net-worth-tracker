@@ -123,7 +123,7 @@ export interface IncomeReviews {
     /** Italian payment day, YYYY-MM-DD. */
     day: string;
   };
-  /** A link saved after the running month was copied: its figures change with the next snapshot. */
+  /** A link made, moved or undone after the running month was copied: its figures change with the next snapshot. */
   isAwaitingSnapshot?: boolean;
 }
 

@@ -50,8 +50,8 @@ import { useActiveAccount } from '@/contexts/ActiveAccountContext';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { useDividendStats } from '@/lib/hooks/useDividendStats';
 import { useIncomeMatch, useIncomeReviews } from '@/lib/hooks/useIncomeReviews';
-import { linkedIncomeId } from '@/lib/utils/incomeMatching';
-import { describeLinkedCredit, paymentsIncomeNotice } from '@/lib/utils/incomeReviewNarrative';
+import { incomeVersion, linkedIncomeId, seenReceipt } from '@/lib/utils/incomeMatching';
+import { describeLinkedCredit, linkedIncomeOf, paymentsIncomeNotice } from '@/lib/utils/incomeReviewNarrative';
 import { describeAnswerBlock } from '@/lib/utils/performanceNotices';
 import { describeWriteError } from '@/lib/utils/dialogNarrative';
 import { authenticatedFetch } from '@/lib/utils/authFetch';
@@ -445,22 +445,24 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
     setReviewOpen(true);
   };
 
+  // The record on screen, as the registry says it now: a link undone from its window must leave it.
+  const shownDividend = detailDividend && (dividends.find((d) => d.id === detailDividend.id) ?? detailDividend);
+  const matchedId = shownDividend && !shownDividend.expenseId ? shownDividend.matchedExpenseId : undefined;
+  const linkedGroup = matchedId ? dividends.filter((d) => linkedIncomeId(d) === matchedId) : [];
+  const linkedRow = linkedIncomeOf(incomeReview, matchedId);
+  const isLinkChanged = incomeReview.cases.some((c) => c.kind === 'changed' && c.incomeId === matchedId);
+
+  /** Undo the link on screen: the server refuses when the group or the income are no longer these. */
   const handleUnlinkIncome = async (incomeId: string) => {
-    if (!ownerId) return;
+    if (!ownerId || linkedRow === undefined || linkedRow === 'failed') return;
+    const request = { action: 'unlink' as const, userId: ownerId, incomeId, incomeVersion: linkedRow && incomeVersion(linkedRow), linked: linkedGroup.map(seenReceipt) };
     try {
-      await sendIncomeMatch({ action: 'unlink', userId: ownerId, incomeId });
+      await sendIncomeMatch(request);
       toast.success('Collegamento tolto');
     } catch (error) {
       toast.error(describeWriteError(error));
     }
   };
-
-  // The record on screen, as the registry says it now: a link undone from its window must leave it.
-  const shownDividend = detailDividend && (dividends.find((d) => d.id === detailDividend.id) ?? detailDividend);
-  const matchedId = shownDividend && !shownDividend.expenseId ? shownDividend.matchedExpenseId : undefined;
-  const linkedGroup = matchedId ? dividends.filter((d) => linkedIncomeId(d) === matchedId) : [];
-  const linkedRow = matchedId && incomeReview.incomes ? (incomeReview.incomes.get(matchedId) ?? null) : undefined;
-  const isLinkChanged = incomeReview.cases.some((c) => c.kind === 'changed' && c.incomeId === matchedId);
 
   const assetsWithIsin = useMemo(() => assets.filter((a) => a.isin && a.isin.trim() !== ''), [assets]);
 
@@ -1034,6 +1036,7 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
               group={linkedGroup}
               blockedReason={answerBlock}
               onUnlink={() => handleUnlinkIncome(matchedId)}
+              onRetry={incomeReview.retry}
               onReview={() => {
                 setDetailDialogOpen(false);
                 openIncomeReview(detailTriggerRef.current, [matchedId]);

@@ -6,7 +6,8 @@
  * 2. the coupon's details say where the money is, and «Scollega» says what it allows before doing it;
  * 3. a deleted income is «non c'è più». Seen RED on 2027-01-02: the rules refuse a document that is not there, so the
  *    whole read failed and the page said nothing;
- * 4. Rendimenti asks the same question, and its warning leaves once it is answered.
+ * 4. so it is with no dividend category in the settings;
+ * 5. Rendimenti asks the same question, and its warning leaves once it is answered.
  *
  * Runs on the base account: its own documents carry the `accredito-` prefix and leave at the end.
  */
@@ -66,7 +67,10 @@ test.beforeAll(async () => {
   const last = (await rest(`monthly-snapshots/${snapshotId(1)}`))!;
   await write(`monthly-snapshots/${snapshotId(2)}`, { ...last, year: { integerValue: String(monthsAgo(2).getUTCFullYear()) }, month: { integerValue: String(monthsAgo(2).getUTCMonth() + 1) } });
 });
-test.beforeEach(seed);
+test.beforeEach(async () => {
+  await seed();
+  await setCategory(CATEGORY);
+});
 test.afterAll(async () => {
   await Promise.all([...COUPONS.map((id) => remove(`dividends/${id}`)), remove(`expenses/${INCOME}`), remove(`expenseCategories/${CATEGORY}`), remove(`monthly-snapshots/${snapshotId(2)}`)]);
   await setCategory(previousCategory);
@@ -96,6 +100,7 @@ test('two coupons are linked to one income, then released from their details', a
   await expect(confirm).toBeDisabled();
   await dialog.getByRole('checkbox').nth(1).click();
   await expect(dialog).toContainText("Il totale coincide con l'entrata.");
+  await expect(dialog).toContainText(/Se confermi, .*Rendimenti si aggiorna subito\./);
   const before = await rest(`expenses/${INCOME}`);
   await confirm.click();
   await expect(dialog).toHaveCount(0);
@@ -129,6 +134,16 @@ test('a linked income that was deleted is said, and can only be released', async
   await expect(dialog.getByRole('button', { name: /stesso|distinti|Conferma/ })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Scollega' }).click();
   await expect.poll(() => Promise.all(COUPONS.map(linkOf))).toEqual([undefined, undefined]);
+});
+
+test('with no dividend category in the settings a deleted linked income is still found out', async ({ page }) => {
+  await Promise.all(COUPONS.map((id, i) => write(`dividends/${id}`, { ...coupon(i ? 'BTP Okapi' : 'BTP Ghiandaia'), matchedExpenseId: text(INCOME) })));
+  await Promise.all([remove(`expenses/${INCOME}`), setCategory(undefined)]);
+  const payments = await openPayments(page);
+  await payments.getByRole('button', { name: /^Dettagli: .*Ghiandaia/ }).locator('visible=true').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText("L'entrata collegata non c'è più");
+  await expect(dialog).not.toContainText('conta una volta sola');
 });
 
 test('Rendimenti asks the same question, and its warning leaves with the answer', async ({ page }) => {

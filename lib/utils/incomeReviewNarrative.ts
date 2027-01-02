@@ -62,11 +62,15 @@ export function describeIncomeQuestion(offered: MatchableReceipt[], income: Expe
   return { title: 'Sono lo stesso incasso?', reading: `${coupons ? 'Una cedola' : 'Un pagamento'} del registro e un'entrata scritta a mano nel Cashflow possono essere lo stesso denaro.` };
 }
 
-/** What an answer does, after «Se è lo stesso,» (§ 4.7.2: the running month waits for its next copy). */
-export function describeMatchEffect(offered: MatchableReceipt[], income: Expense, now: Date): string {
+/**
+ * What linking `chosen` does, after «Se è lo stesso,» or «Se confermi,» (§ 4.7.2: the running month waits for its next copy).
+ *
+ * @param released - The payments the same answer takes off the income: their month moves too
+ */
+export function describeMatchEffect(chosen: MatchableReceipt[], income: Expense, now: Date, released: MatchableReceipt[] = []): string {
   const running = monthIndex(italyMonthOf(now));
-  const isRunning = [income.date, ...offered.map((receipt) => receipt.paymentDate)].some((date) => monthIndex(italyMonthOf(toDate(date))) === running);
-  const subject = areCoupons(offered) ? (offered.length > 1 ? 'le cedole scelte non verranno accreditate' : 'la cedola non verrà accreditata') : offered.length > 1 ? 'i pagamenti scelti non verranno accreditati' : 'il pagamento non verrà accreditato';
+  const isRunning = [income.date, ...[...chosen, ...released].map((receipt) => receipt.paymentDate)].some((date) => monthIndex(italyMonthOf(toDate(date))) === running);
+  const subject = areCoupons(chosen) ? (chosen.length > 1 ? 'le cedole scelte non verranno accreditate' : 'la cedola non verrà accreditata') : chosen.length > 1 ? 'i pagamenti scelti non verranno accreditati' : 'il pagamento non verrà accreditato';
   return `conta una volta sola e ${subject} di nuovo. Il saldo del conto non cambia. Rendimenti si aggiorna ${isRunning ? 'con il prossimo snapshot' : 'subito'}.`;
 }
 
@@ -80,18 +84,27 @@ export function describeUnlinkConsequence(group: MatchableReceipt[]): string {
 }
 
 export interface LinkedCredit {
-  state: 'linked' | 'changed';
+  /** `unread` and `failed`: nothing can be said of the income, and nothing can be undone on it. */
+  state: 'linked' | 'changed' | 'unread' | 'failed';
   title: string;
   detail: string;
 }
 
+/** The income of a link as the last reading left it: a failed one proves nothing, whatever it had read before. */
+export function linkedIncomeOf({ incomes, isError }: { incomes: Map<string, Expense> | undefined; isError: boolean }, incomeId: string | undefined): Expense | null | undefined | 'failed' {
+  if (isError) return 'failed';
+  return incomeId && incomes ? (incomes.get(incomeId) ?? null) : undefined;
+}
+
 /**
- * «Accredito» in a payment's details. `income` is null when the row is gone, undefined while it is not known.
+ * «Accredito» in a payment's details. `income` is null when the row is gone, undefined until it is read, 'failed' when it
+ * could not be: «conta una volta sola» is said only of an income that was read.
  */
-export function describeLinkedCredit(group: MatchableReceipt[], income: Expense | null | undefined, dividendCategoryId: string | undefined, isChanged: boolean): LinkedCredit {
+export function describeLinkedCredit(group: MatchableReceipt[], income: Expense | null | undefined | 'failed', dividendCategoryId: string | undefined, isChanged: boolean): LinkedCredit {
+  if (income === undefined) return { state: 'unread', title: 'Entrata manuale', detail: "Sto leggendo l'entrata collegata." };
+  if (income === 'failed') return { state: 'failed', title: 'Entrata manuale', detail: "Non riesco a leggere l'entrata collegata dal Cashflow." };
   const rest = group.length > 1 ? `, con ${group.length === 2 ? 'un altro incasso' : `altri ${group.length - 1} incassi`}` : '';
   const counted = `Collegata da te${rest}: conta una volta sola.`;
-  if (income === undefined) return { state: 'linked', title: 'Entrata manuale', detail: counted };
   const ask = 'Controlla se sono ancora lo stesso incasso.';
   if (income === null) return { state: 'changed', title: "L'entrata collegata non c'è più", detail: "È stata eliminata dal Cashflow. Controlla se l'incasso c'è ancora." };
   if (!isChanged) return { state: 'linked', title: `Entrata manuale del ${formatDate(toDate(income.date))}, ${formatCurrency(income.amount, income.currency)}`, detail: counted };
@@ -101,6 +114,6 @@ export function describeLinkedCredit(group: MatchableReceipt[], income: Expense 
   const detail = net === null ? ask
     : group.length > 1 ? `${coupons ? `Le ${group.length} cedole sono` : `I ${group.length} pagamenti sono`} di ${net} netti in tutto. ${ask}`
     : `${coupons ? 'La cedola' : 'Il pagamento'} è di ${net} netti. ${ask}`;
-  if (!isDividendIncome(income, dividendCategoryId)) return { state: 'changed', title: "L'entrata collegata è cambiata: non è più tra i dividendi", detail };
+  if (dividendCategoryId && !isDividendIncome(income, dividendCategoryId)) return { state: 'changed', title: "L'entrata collegata è cambiata: non è più tra i dividendi", detail };
   return { state: 'changed', title: `L'entrata collegata è cambiata: ora è di ${formatCurrency(income.amount, income.currency)}`, detail };
 }

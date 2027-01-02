@@ -57,7 +57,7 @@ import type { Expense } from '@/types/expenses';
 import type { DividendReceipt } from '@/lib/utils/performanceAttribution';
 import { italyMonthStart } from '@/lib/utils/expenseTotals';
 import { monthKeyOf } from '@/lib/utils/cashFlowMap';
-import { groupByIncome, linkedIncomeId } from '@/lib/utils/incomeMatching';
+import { groupByIncome, linkedIncomeId, measuredIncomeIds } from '@/lib/utils/incomeMatching';
 
 /** What the corrections read besides the expenses: the dividend registry, the trade ledger, the base's exclusions. */
 export interface ReturnFlowContext {
@@ -147,8 +147,7 @@ function resolveDistributions(
   // A record names its row whatever the window: the two can fall in different months.
   const namedRows = new Set<string>();
   for (const dividend of uniqueReceipts(context.dividends)) {
-    const named = linkedIncomeId(dividend);
-    if (named) namedRows.add(named);
+    for (const id of measuredIncomeIds(dividend)) namedRows.add(id);
     if (!inWindow(dividend.paymentDate)) continue;
     out.push({
       date: dividend.paymentDate,
@@ -320,7 +319,7 @@ export function mergeReturnAdjustments(cashFlows: CashFlowData[], adjustments: M
 export function returnFlowTokens(context: ReturnFlowContext): string[] {
   const receiptToken = (d: DividendReceipt) =>
     `${monthKeyOf(d.paymentDate)}:${JSON.stringify([d.id, getItalyDateIso(d.paymentDate), d.assetId, d.currency,
-      d.netAmount, d.netAmountEur, d.grossAmount, d.grossAmountEur, d.taxAmount, d.taxAmountEur, d.expenseId, d.matchedExpenseId, d.savedMatchId,
+      d.netAmount, d.netAmountEur, d.grossAmount, d.grossAmountEur, d.taxAmount, d.taxAmountEur, d.expenseId, d.matchedExpenseId, d.savedMatchId, d.releasedMatchId,
       // The cached payload carries the warning too: an answer that moves no figure still changes it, and so does the name it prints.
       Object.entries(d.distinctIncomeReviews ?? {}).map(([id, review]) => [id, review.receiptVersion, review.incomeVersion]).sort((a, b) => a[0].localeCompare(b[0])),
       linkedIncomeId(d) ? null : [d.assetName, d.dividendType]])}`;

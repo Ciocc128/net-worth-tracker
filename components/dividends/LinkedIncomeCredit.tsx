@@ -2,7 +2,7 @@
 
 /**
  * «Accredito» in a payment's details: the income the owner linked, and the way to undo it
- * (doc/rendimenti-review/ren1.md § 4.4). Nothing is undone by the first press: it says what undoing allows.
+ * (doc/rendimenti-review/ren1.md § 4.5). Nothing is undone by the first press: it says what undoing allows.
  */
 import { useRef, useState } from 'react';
 import { Link2 } from 'lucide-react';
@@ -21,9 +21,11 @@ interface LinkedIncomeCreditProps {
   blockedReason: string | null;
   onUnlink: () => Promise<void>;
   onReview: () => void;
+  /** Read the income again, after a reading that failed. */
+  onRetry: () => Promise<unknown>;
 }
 
-export function LinkedIncomeCredit({ credit, group, blockedReason, onUnlink, onReview }: LinkedIncomeCreditProps) {
+export function LinkedIncomeCredit({ credit, group, blockedReason, onUnlink, onReview, onRetry }: LinkedIncomeCreditProps) {
   const actionsRef = useRef<HTMLDivElement | null>(null);
   const [busy, setBusy] = useState(false);
   const { armed, onClick, onBlur: disarm } = useArmedDelete(actionsRef, async () => {
@@ -31,7 +33,13 @@ export function LinkedIncomeCredit({ credit, group, blockedReason, onUnlink, onR
     await onUnlink();
     setBusy(false);
   });
+  const retry = async () => {
+    setBusy(true);
+    await onRetry();
+    setBusy(false);
+  };
   const isChanged = credit.state === 'changed';
+  const isRead = isChanged || credit.state === 'linked';
   const note = armed ? describeUnlinkConsequence(group) : credit.detail;
   const isBlocked = busy || blockedReason !== null;
 
@@ -47,14 +55,18 @@ export function LinkedIncomeCredit({ credit, group, blockedReason, onUnlink, onR
           <p role="status" className={cn('mt-0.5 text-[12px] leading-[1.45]', armed ? 'text-destructive' : isChanged ? 'opacity-90' : 'text-muted-foreground')}>
             {note}
           </p>
-          {blockedReason && <p className={cn('mt-0.5 text-[12px] leading-[1.45]', isChanged ? 'opacity-90' : 'text-muted-foreground')}>{blockedReason}</p>}
+          {blockedReason && isRead && <p className={cn('mt-0.5 text-[12px] leading-[1.45]', isChanged ? 'opacity-90' : 'text-muted-foreground')}>{blockedReason}</p>}
         </div>
         <div ref={actionsRef} className="flex shrink-0 gap-2">
           {isChanged ? (
             <Button size="sm" variant="outline" onClick={onReview} className="h-11 border-warning-border bg-transparent text-warning-foreground hover:bg-warning-border/30 desktop:h-8">
               Controlla
             </Button>
-          ) : (
+          ) : credit.state === 'failed' ? (
+            <Button size="sm" variant="outline" onClick={() => void retry()} disabled={busy} className="h-11 desktop:h-8">
+              Riprova
+            </Button>
+          ) : isRead && (
             <>
               {armed && (
                 <Button size="sm" variant="outline" onClick={disarm} className="h-11 desktop:h-8">

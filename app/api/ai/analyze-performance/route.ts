@@ -1,4 +1,4 @@
-import { estimateNotice, incomeCountSentence } from '@/lib/utils/performanceNotices';
+import { awaitingSnapshotNotice, estimateNotice, incomeCountSentence } from '@/lib/utils/performanceNotices';
 import { NextRequest, NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { getItalyDate } from '@/lib/utils/dateHelpers';
@@ -386,6 +386,7 @@ Poi analizza le seguenti metriche di performance del portafoglio per il periodo 
 - Capitale esterno neutralizzato: ${formatCurrency(performanceMetrics.externalCapital ?? null)}
 - Guadagno degli investimenti: ${formatCurrency(performanceMetrics.investmentGain ?? null)}
 ${incomeCountSentence(performanceMetrics.incomeReviewCount) ?? ''}
+${awaitingSnapshotNotice({ isAwaitingSnapshot: performanceMetrics.isIncomeAwaitingSnapshot }) ?? ''}
 ${estimateNotice(performanceMetrics.estimatedMonths, performanceMetrics.numberOfMonths) ?? ''}
 - Durata: ${performanceMetrics.numberOfMonths} mesi
 

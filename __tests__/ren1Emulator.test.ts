@@ -8,7 +8,7 @@ import { Timestamp } from 'firebase-admin/firestore';
 import { italyMonthEnd, italyMonthOf, monthFromIndex, monthIndex } from '@/lib/utils/expenseTotals';
 import { getItalyDayBoundsUtc } from '@/lib/utils/dateHelpers';
 import { dividendReceiptsFromDocs } from '@/lib/utils/dividendReceipt';
-import { incomeVersion, receiptVersion } from '@/lib/utils/incomeMatching';
+import { incomeVersion, seenReceipt } from '@/lib/utils/incomeMatching';
 import type { Expense } from '@/types/expenses';
 
 const enabled = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
@@ -41,10 +41,15 @@ describe.skipIf(!enabled)('REN1 — a payment and the income typed for it', () =
 
   /** The request a screen would send for what is stored now. */
   async function asSeen(action: 'confirm' | 'distinct', incomeId: string, ids: string[], linkedIds: string[] = []) {
-    const row = (await ref(`expenses/${incomeId}`).get()).data()!;
-    const receipts = dividendReceiptsFromDocs(await Promise.all(ids.map((id) => ref(`dividends/${id}`).get())));
-    return { action, userId: UID, incomeId, incomeVersion: incomeVersion({ ...row, id: incomeId, date: row.date.toDate() } as Expense), receipts: receipts.map((receipt) => ({ id: receipt.id, version: receiptVersion(receipt) })), linkedIds };
+    return { action, userId: UID, incomeId, incomeVersion: (await versionOf(incomeId))!, receipts: await seen(ids), linked: await seen(linkedIds) };
   }
+  const seen = async (ids: string[]) => dividendReceiptsFromDocs(await Promise.all(ids.map((id) => ref(`dividends/${id}`).get()))).map(seenReceipt);
+  async function versionOf(incomeId: string): Promise<string | null> {
+    const row = (await ref(`expenses/${incomeId}`).get()).data();
+    return row ? incomeVersion({ ...row, id: incomeId, date: row.date.toDate() } as Expense) : null;
+  }
+  const unlinkSeen = async (incomeId: string, ids: string[]) => ({ action: 'unlink' as const, userId: UID, incomeId, incomeVersion: await versionOf(incomeId), linked: await seen(ids) });
+  const unlink = async (incomeId: string, ids: string[]) => matches.saveIncomeMatch(await unlinkSeen(incomeId, ids), NOW);
   const confirm = async (incomeId: string, ids: string[], linkedIds?: string[]) => matches.saveIncomeMatch(await asSeen('confirm', incomeId, ids, linkedIds), NOW);
   const rows = async () => (await db.collection('expenses').where('userId', '==', UID).get()).docs.map((doc) => doc.id).sort();
   const balance = async () => (await ref('assets/ren1-cash').get()).data()?.quantity;
@@ -96,7 +101,7 @@ describe.skipIf(!enabled)('REN1 — a payment and the income typed for it', () =
 
   it('K5 — undone, the payment can be credited again and the income stays', async () => {
     await confirm('ren1-manual', ['ren1-a']);
-    await matches.saveIncomeMatch({ action: 'unlink', userId: UID, incomeId: 'ren1-manual' }, NOW);
+    await unlink('ren1-manual', ['ren1-a']);
     expect(await stored('ren1-a')).not.toHaveProperty('matchedExpenseId');
     expect(await income.syncDividendExpenses(UID, CATEGORY)).toMatchObject({ created: 1 });
     expect((await rows()).length).toBe(2);
@@ -138,7 +143,7 @@ describe.skipIf(!enabled)('REN1 — a payment and the income typed for it', () =
     await confirm('ren1-sum', ['ren1-a', 'ren1-b']);
     // A payment is one income only.
     await expect(confirm('ren1-manual', ['ren1-a'])).rejects.toThrow(matches.IncomeMatchError);
-    await matches.saveIncomeMatch({ action: 'unlink', userId: UID, incomeId: 'ren1-sum' }, NOW);
+    await unlink('ren1-sum', ['ren1-a', 'ren1-b']);
     for (const id of ['ren1-a', 'ren1-b']) expect(await stored(id)).not.toHaveProperty('matchedExpenseId');
   });
 
@@ -164,7 +169,7 @@ describe.skipIf(!enabled)('REN1 — a payment and the income typed for it', () =
     await manual('ren1-manual', 37);
     await ref('dividends/ren1-foreign').set({ ...(await stored('ren1-a')), userId: 'somebody-else' });
     await expect(confirm('ren1-manual', ['ren1-foreign'])).rejects.toThrow('cambiati');
-    await expect(matches.saveIncomeMatch({ action: 'reopen', userId: UID, incomeId: 'ren1-manual', receiptIds: ['ren1-foreign'] }, NOW)).rejects.toThrow('cambiati');
+    await expect(matches.saveIncomeMatch({ action: 'reopen', userId: UID, incomeId: 'ren1-manual', incomeVersion: '', receipts: await seen(['ren1-foreign']) }, NOW)).rejects.toThrow('cambiati');
     await ref('dividends/ren1-foreign').delete();
     expect(await stored('ren1-a')).not.toHaveProperty('matchedExpenseId');
   });
@@ -174,7 +179,7 @@ describe.skipIf(!enabled)('REN1 — a payment and the income typed for it', () =
     await matches.saveIncomeMatch(request, NOW);
     await matches.saveIncomeMatch(request, NOW);
     expect((await stored('ren1-a'))?.distinctIncomeReviews['ren1-manual']).toMatchObject({ receiptVersion: request.receipts[0].version, incomeVersion: request.incomeVersion });
-    await matches.saveIncomeMatch({ action: 'reopen', userId: UID, incomeId: 'ren1-manual', receiptIds: ['ren1-a'] }, NOW);
+    await matches.saveIncomeMatch({ action: 'reopen', userId: UID, incomeId: 'ren1-manual', incomeVersion: request.incomeVersion, receipts: request.receipts }, NOW);
     expect((await stored('ren1-a'))?.distinctIncomeReviews).toEqual({});
 
     await matches.saveIncomeMatch(request, NOW);
@@ -182,9 +187,82 @@ describe.skipIf(!enabled)('REN1 — a payment and the income typed for it', () =
     expect(await stored('ren1-a')).toMatchObject({ matchedExpenseId: 'ren1-manual', distinctIncomeReviews: {} });
     // «Two payments» on a linked pair undoes the link: only from a screen that showed it.
     await expect(matches.saveIncomeMatch(request, NOW)).rejects.toThrow('cambiati');
-    await matches.saveIncomeMatch({ ...request, linkedIds: ['ren1-a'] }, NOW);
+    await matches.saveIncomeMatch({ ...request, linked: await seen(['ren1-a']) }, NOW);
     expect(await stored('ren1-a')).not.toHaveProperty('matchedExpenseId');
   });
+
+  it('«Scollega» sent again by a page left open never frees another group', async () => {
+    await Promise.all([confirm('ren1-manual', ['ren1-a']), coupon('ren1-b')]);
+    const first = await unlinkSeen('ren1-manual', ['ren1-a']);
+    await matches.saveIncomeMatch(first, NOW);
+    await matches.saveIncomeMatch(first, NOW); // nothing linked any more: the same request again
+    await confirm('ren1-manual', ['ren1-b']);
+    await expect(matches.saveIncomeMatch(first, NOW)).rejects.toThrow('cambiati');
+    expect((await stored('ren1-b'))?.matchedExpenseId).toBe('ren1-manual');
+    // The same group, but the income was corrected since: 37 on screen, 40 now.
+    const stale = await unlinkSeen('ren1-manual', ['ren1-b']);
+    await ref('expenses/ren1-manual').update({ amount: 40 });
+    await expect(matches.saveIncomeMatch(stale, NOW)).rejects.toThrow('cambiati');
+    // Deleted: released only by who saw it gone.
+    const before = await unlinkSeen('ren1-manual', ['ren1-b']);
+    await ref('expenses/ren1-manual').delete();
+    await expect(matches.saveIncomeMatch(before, NOW)).rejects.toThrow('cambiati');
+    await unlink('ren1-manual', ['ren1-b']);
+    expect(await stored('ren1-b')).not.toHaveProperty('matchedExpenseId');
+  });
+
+  it('a link moved to another payment is refused when the one it frees was corrected meanwhile', async () => {
+    await confirm('ren1-manual', ['ren1-a']);
+    // The income is corrected from 37 to 40, and a payment of 40 (50 less 10) is chosen instead of the linked one.
+    await Promise.all([ref('expenses/ren1-manual').update({ amount: 40 }), coupon('ren1-b', { taxAmount: 10, netAmount: 40 })]);
+    const request = await asSeen('confirm', 'ren1-manual', ['ren1-b'], ['ren1-a']);
+    await ref('dividends/ren1-a').update({ taxAmount: 10, netAmount: 40 });
+    await expect(matches.saveIncomeMatch(request, NOW)).rejects.toThrow('cambiati');
+    expect((await stored('ren1-a'))?.matchedExpenseId).toBe('ren1-manual');
+    expect(await stored('ren1-b')).not.toHaveProperty('matchedExpenseId');
+    await confirm('ren1-manual', ['ren1-b'], ['ren1-a']);
+    expect(await stored('ren1-a')).not.toHaveProperty('matchedExpenseId');
+  });
+
+  it('«Annulla» takes back its own answer, not a later one', async () => {
+    const first = await asSeen('distinct', 'ren1-manual', ['ren1-a']);
+    await matches.saveIncomeMatch(first, NOW);
+    await ref('expenses/ren1-manual').update({ amount: 40 });
+    const later = await asSeen('distinct', 'ren1-manual', ['ren1-a']);
+    await matches.saveIncomeMatch(later, NOW);
+    const undo = ({ userId, incomeId, incomeVersion: version, receipts }: typeof first) => matches.saveIncomeMatch({ action: 'reopen', userId, incomeId, incomeVersion: version, receipts }, NOW);
+    await expect(undo(first)).rejects.toThrow('cambiati');
+    expect((await stored('ren1-a'))?.distinctIncomeReviews['ren1-manual'].incomeVersion).toBe(later.incomeVersion);
+    await undo(later);
+    await undo(later); // sent again: already taken back
+    expect((await stored('ren1-a'))?.distinctIncomeReviews).toEqual({});
+  });
+
+  it('a confirmation that arrives between the query and the delete of a cleanup is never lost', async () => {
+    const { Query, Transaction } = await import('firebase-admin/firestore');
+    const { deleteUpcomingFinalPremiumForAsset } = await import('@/lib/services/dividendService');
+    await coupon('ren1-premium', { dividendType: 'finalPremium' });
+    const request = await asSeen('confirm', 'ren1-manual', ['ren1-premium']);
+    // The first query answered is the cleanup's, in a transaction or not: the answer starts there, with time to commit.
+    let confirmation: Promise<unknown> | undefined;
+    const interleave = async <T,>(result: T): Promise<T> => {
+      if (confirmation) return result;
+      confirmation = matches.saveIncomeMatch(request, NOW).then(() => 'saved', () => 'refused');
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return result;
+    };
+    const queryGet = Query.prototype.get;
+    const txGet = Transaction.prototype.get as (...args: unknown[]) => Promise<unknown>;
+    const spies = [
+      vi.spyOn(Query.prototype, 'get').mockImplementation(async function (this: FirebaseFirestore.Query) { return interleave(await queryGet.call(this)); }),
+      vi.spyOn(Transaction.prototype, 'get').mockImplementation(async function (this: unknown, ...args: unknown[]) { return interleave(await txGet.apply(this, args)) as never; }),
+    ];
+    await deleteUpcomingFinalPremiumForAsset(UID, 'ren1-btp');
+    const outcome = await confirmation;
+    spies.forEach((spy) => spy.mockRestore());
+    // Saved and kept, or refused because the document was gone first.
+    expect((await stored('ren1-premium'))?.matchedExpenseId).toBe(outcome === 'saved' ? 'ren1-manual' : undefined);
+  }, 60_000);
 
   it('a linked coupon survives a new save of its bond', async () => {
     const { createDividend, deleteUpcomingCouponsForAsset } = await import('@/lib/services/dividendService');

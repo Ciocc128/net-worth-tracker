@@ -524,6 +524,21 @@ describe('a part of the net worth: measured flows (M)', () => {
     expect(sumDividendsByAsset(page.setup.measured.dividends, new Date('2025-03-01'), new Date('2025-03-31')).get('etf')).toBe(50);
   });
 
+  it.each([
+    ['credited', {}, 1],
+    ['whose account was gone when it settled', { settlementSkipped: ['conto'] }, 0],
+    ['still to settle', { balancePending: true }, 0],
+  ])('A10 — linked by hand to an income of 28 February %s: paid only if that money moved', async (_label, more, counted) => {
+    await start();
+    await coupon('03-10', { matchedExpenseId: 'row' });
+    await movement('row', '02-28', 37, { categoryId: DIV, linkedCashAssetId: 'conto' });
+    await captured();
+    change('expenses/row', more);
+    const page = await open();
+    expect(page.capture.sources?.dividends).toHaveLength(counted);
+    expect(page.capture.waiting?.filter(({ source }) => source === 'dividends').map(({ reason }) => reason)).toEqual(counted ? [] : ['row-not-counted']);
+  });
+
   it('A11 — a dividend of the 20th is in neither the flows nor the attribution', async () => {
     await start();
     await captured();

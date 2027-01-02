@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { offeredReceipts, type IncomeReviewCase, type MatchableReceipt } from '@/lib/utils/incomeMatching';
 import {
-  describeDifference, describeIncomeQuestion, describeLinkedCredit, describeMatchEffect, describeSelection, describeUnlinkConsequence, paymentsIncomeNotice,
+  describeDifference, describeIncomeQuestion, describeLinkedCredit, describeMatchEffect, describeSelection, describeUnlinkConsequence, linkedIncomeOf, paymentsIncomeNotice,
 } from '@/lib/utils/incomeReviewNarrative';
 import { awaitingSnapshotNotice, describeAnswerBlock, incomeCountSentence, incomeNotice, incomeNoticeSentence } from '@/lib/utils/performanceNotices';
 import type { Expense } from '@/types/expenses';
@@ -39,9 +39,17 @@ describe('Rendimenti, PDF, email and comment', () => {
 
   it('is silent without a question, and says only that a saved link waits', () => {
     expect(incomeNotice(undefined)).toBeNull();
-    expect(incomeNoticeSentence({ incomeIds: [], isAwaitingSnapshot: true })).toBeNull();
-    expect(awaitingSnapshotNotice({ incomeIds: [], isAwaitingSnapshot: true })).toBe('Collegamento salvato: Rendimenti si aggiorna con il prossimo snapshot.');
-    expect(awaitingSnapshotNotice({ incomeIds: ['x'], first })).toBeNull();
+    expect(incomeNoticeSentence(undefined)).toBeNull();
+    expect(awaitingSnapshotNotice({ isAwaitingSnapshot: true })).toBe('Risposta salvata: Rendimenti si aggiorna con il prossimo snapshot.');
+    expect(awaitingSnapshotNotice({})).toBeNull();
+  });
+
+  it('the PDF says that an answer waits for the next snapshot, alone or after an open question', () => {
+    const waits = 'Risposta salvata: Rendimenti si aggiorna con il prossimo snapshot.';
+    expect(incomeNoticeSentence({ incomeIds: [], isAwaitingSnapshot: true })).toBe(waits);
+    const both = incomeNoticeSentence({ incomeIds: ['x'], first, isAwaitingSnapshot: true });
+    expect(both).toMatch(/^Un incasso può essere contato due volte\./);
+    expect(both).toContain(`non essere esatte. ${waits}`);
   });
 
   it('gives the comment a count and nothing else', () => {
@@ -90,6 +98,14 @@ describe('Dividendi', () => {
     expect(describeMatchEffect([coupon('c', 'x', '2026-05-29')], income(37, '2026-06-01'), NOW)).toContain('prossimo snapshot');
   });
 
+  it('a choice of several waits for the snapshot when one of them, or one it frees, is of the running month', () => {
+    const may = [coupon('m1', 'x', '2026-05-29'), coupon('m2', 'y', '2026-05-30')];
+    const row = income(74, '2026-05-30');
+    expect(describeMatchEffect(may, row, NOW)).toMatch(/^conta una volta sola e le cedole scelte non verranno accreditate di nuovo\..* si aggiorna subito\.$/);
+    expect(describeMatchEffect(may, row, NOW, [GHIANDAIA])).toContain('prossimo snapshot');
+    expect(describeMatchEffect([may[0], GHIANDAIA], row, NOW)).toContain('prossimo snapshot');
+  });
+
   it('undoing a group frees every payment of it', () => {
     expect(describeUnlinkConsequence([GHIANDAIA])).toBe('Senza collegamento questa cedola può essere accreditata di nuovo sul conto.');
     expect(describeUnlinkConsequence([GHIANDAIA, OKAPI])).toBe('Senza collegamento queste 2 cedole possono essere accreditate di nuovo sul conto.');
@@ -104,7 +120,23 @@ describe('Dividendi', () => {
     expect(spaces(changed.detail)).toBe('La cedola è di 37,00 € netti. Controlla se sono ancora lo stesso incasso.');
     expect(describeLinkedCredit([GHIANDAIA], income(37, '2026-06-10', { categoryId: 'other' }), 'div', true).title).toContain('non è più tra i dividendi');
     expect(describeLinkedCredit([GHIANDAIA], null, 'div', true).title).toBe("L'entrata collegata non c'è più");
-    expect(describeLinkedCredit([GHIANDAIA], undefined, 'div', false).state).toBe('linked');
+    // No category in the settings: the row did not leave it, its amount changed.
+    expect(spaces(describeLinkedCredit([GHIANDAIA], income(40), undefined, true).title)).toBe("L'entrata collegata è cambiata: ora è di 40,00 €");
+  });
+
+  it('«conta una volta sola» is never said of an income that was not read', () => {
+    const incomes = new Map([['manual', income(37)]]);
+    expect(linkedIncomeOf({ incomes, isError: false }, 'manual')).toBe(incomes.get('manual'));
+    expect(linkedIncomeOf({ incomes, isError: false }, 'gone')).toBeNull();
+    expect(linkedIncomeOf({ incomes: undefined, isError: false }, 'manual')).toBeUndefined();
+    // A cold read that failed, and one that failed over an older answer.
+    expect(linkedIncomeOf({ incomes: undefined, isError: true }, 'manual')).toBe('failed');
+    expect(linkedIncomeOf({ incomes, isError: true }, 'manual')).toBe('failed');
+    for (const [row, state] of [[undefined, 'unread'], ['failed', 'failed']] as const) {
+      const credit = describeLinkedCredit([GHIANDAIA], row, 'div', false);
+      expect(credit.state).toBe(state);
+      expect(credit.detail).not.toContain('una volta sola');
+    }
   });
 });
 

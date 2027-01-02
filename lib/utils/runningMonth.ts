@@ -110,26 +110,31 @@ interface MeasuredLists {
 /**
  * A closed payment with the link the copy knew, when its income is a copied row (ren1.md § 3.3 «Read»): the income of the
  * running month stops counting as interest only from the copy that was taken with the link, and keeps not counting until
- * the next one. Any other link is of closed months, and is read live.
+ * the next one, also when the payment now names another income. Any other link is of closed months, and is read live.
  */
 function withCopiedLink(receipt: DividendReceipt, linkedInCopy: Map<string, string>, copiedIncomes: Set<string>): DividendReceipt {
-  if (!receipt.id || receipt.expenseId) return receipt;
+  if (!receipt.id) return receipt;
   const live = receipt.matchedExpenseId;
   const copied = linkedInCopy.get(receipt.id);
-  if (live && copiedIncomes.has(live) && live !== copied) return { ...receipt, matchedExpenseId: undefined, savedMatchId: live };
-  return !live && copied && copiedIncomes.has(copied) ? { ...receipt, matchedExpenseId: copied } : receipt;
+  const measured = { ...receipt };
+  if (copied && copied !== live && copiedIncomes.has(copied)) measured.releasedMatchId = copied;
+  if (live && copied !== live && copiedIncomes.has(live)) {
+    measured.matchedExpenseId = undefined;
+    measured.savedMatchId = live;
+  }
+  return measured;
 }
 
 /** A copied payment with what the copy cannot say and no figure reads: its name, the answers given since. */
 function withLiveAnswers(copied: DividendReceipt, live: DividendReceipt | undefined): DividendReceipt {
   if (!live) return copied;
-  const isLinkedSince = !copied.expenseId && !copied.matchedExpenseId && !!live.matchedExpenseId;
+  const isAnsweredSince = !copied.expenseId && copied.matchedExpenseId !== live.matchedExpenseId;
   return {
     ...copied,
     assetName: live.assetName,
     dividendType: live.dividendType,
     distinctIncomeReviews: live.distinctIncomeReviews,
-    ...(isLinkedSince ? { savedMatchId: live.matchedExpenseId } : {}),
+    ...(isAnsweredSince ? { savedMatchId: live.matchedExpenseId, releasedMatchId: copied.matchedExpenseId } : {}),
   };
 }
 

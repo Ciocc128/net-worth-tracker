@@ -183,11 +183,15 @@ export function copiedIncomeId({ expenseId, matchedExpenseId }: CapturedRow): st
   return [expenseId, matchedExpenseId].find((id): id is string => typeof id === 'string' && id !== '');
 }
 
-/** Why a copied expense does not count yet, or null when it does. */
-function expenseWaits(row: CapturedRow, captureDay: string): WaitingRow['reason'] | null {
+/**
+ * Why an expense does not count yet, or null when it does.
+ *
+ * @param captureDay - Absent for a row of a closed month, whose day is behind any copy
+ */
+export function expenseWaits(row: CapturedRow, captureDay?: string): WaitingRow['reason'] | null {
   if (row.balancePending === true) return 'balance-pending';
   if (hasNoDay(row as unknown as Pick<Expense, 'expectedFrom' | 'type'>)) return 'no-day';
-  if (dayOf(row, RULES.expenses.date) > captureDay) return 'after-capture-day';
+  if (captureDay !== undefined && dayOf(row, RULES.expenses.date) > captureDay) return 'after-capture-day';
   // A transfer still counts for the leg that moved: REN1 reads which one was skipped.
   const skipped = row.settlementSkipped;
   if (row.type !== 'transfer' && Array.isArray(skipped) && skipped.includes(row.linkedCashAssetId)) return 'settlement-skipped';
@@ -198,7 +202,7 @@ function expenseWaits(row: CapturedRow, captureDay: string): WaitingRow['reason'
  * The one rule of § 2.1: which copied movements count in the running month, and which wait.
  *
  * @param rows - The copy, already without what moved to a closed month
- * @param closedRowIds - The expenses named by a copied dividend that are dated in a closed month today
+ * @param closedRowIds - The expenses named by a copied dividend that are dated in a closed month today, and moved their account
  */
 export function countMovements(rows: CapturedRows, captureDay: string, closedRowIds: ReadonlySet<string>): { sources: CapturedRows; waiting: WaitingRow[] } {
   const waiting: WaitingRow[] = [];

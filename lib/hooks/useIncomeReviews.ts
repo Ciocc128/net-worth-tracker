@@ -23,7 +23,9 @@ export interface IncomeReviewState<R extends MatchableReceipt> {
   incomes: Map<string, Expense> | undefined;
   dividendCategoryId: string | undefined;
   isLoading: boolean;
+  /** The last reading failed: what `incomes` holds, if anything, is not verified. */
   isError: boolean;
+  retry: () => Promise<unknown>;
 }
 
 /**
@@ -42,8 +44,9 @@ export function useIncomeReviews<R extends MatchableReceipt>(ownerId: string | u
   );
   const query = useQuery({
     queryKey: queryKeys.expenses.dividendIncomes(ownerId ?? '', dividendCategoryId ?? '', linkedIds.join(',')),
-    queryFn: () => getDividendIncomes(ownerId!, dividendCategoryId!, linkedIds),
-    enabled: !!ownerId && !!dividendCategoryId && mayAsk,
+    queryFn: () => getDividendIncomes(ownerId!, dividendCategoryId, linkedIds),
+    // A linked income is verified also with no category in the settings; without links there is nothing to ask then.
+    enabled: !!ownerId && settings.isSuccess && (!!dividendCategoryId || linkedIds.length > 0) && mayAsk,
     // The evening job writes incomes too, and nothing here hears of it.
     staleTime: 0,
   });
@@ -53,19 +56,27 @@ export function useIncomeReviews<R extends MatchableReceipt>(ownerId: string | u
     () => (rows && receipts ? findIncomeReviewCases({ receipts, incomes: rows, dividendCategoryId, until: today, incomesAreComplete: true }) : NO_CASES),
     [rows, receipts, dividendCategoryId, today],
   );
-  return { cases, incomes, dividendCategoryId, isLoading: settings.isLoading || query.isLoading, isError: settings.isError || query.isError };
+  const { refetch: readSettings } = settings;
+  const { refetch: readIncomes } = query;
+  const retry = useCallback(() => (settings.isError ? readSettings() : readIncomes()), [settings.isError, readSettings, readIncomes]);
+  return { cases, incomes, dividendCategoryId, isLoading: settings.isLoading || query.isLoading, isError: settings.isError || query.isError, retry };
 }
 
-/** Send an answer, then read again the registry where it is on screen: Dividendi's list and Rendimenti's receipts. */
+/**
+ * Send an answer, then read again what it was given on: Dividendi's list, Rendimenti's receipts and the incomes. Also
+ * when it is refused: the documents changed, and the next answer must be given on the new ones.
+ */
 export function useIncomeMatch(ownerId: string | undefined) {
   const queryClient = useQueryClient();
   return useCallback(
     async (request: IncomeMatchRequest) => {
-      await sendIncomeMatch(request);
+      const failure: unknown = await sendIncomeMatch(request).then(() => null, (error: unknown) => error);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: dividendStatsQueryKey(ownerId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.dividendReceipts.all(ownerId ?? '') }),
+        queryClient.invalidateQueries({ queryKey: ['expenses', ownerId ?? '', 'dividend-incomes'] }),
       ]);
+      if (failure) throw failure;
     },
     [queryClient, ownerId],
   );

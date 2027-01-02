@@ -663,9 +663,18 @@ branch after the first merges there. This split isolates payment writes and conf
    - The warning is measured with the figures, the dialog asks on the live documents.
    - The AI request carries the number of questions, no name, day or id.
    - Copy beyond the sketches, to be confirmed by the owner: «Un incasso collegato è cambiato.»,
-     «L'entrata collegata non c'è più», «Collegamento salvato: Rendimenti si aggiorna con il prossimo snapshot.»,
+     «L'entrata collegata non c'è più», «Risposta salvata: Rendimenti si aggiorna con il prossimo snapshot.»,
      «Se è lo stesso incasso, correggi prima l'importo sbagliato.», «Annulla» after «Sono due incassi»,
-     «Può rispondere solo il titolare del conto.».
+     «Può rispondere solo il titolare del conto.», «Se confermi, …» under a choice of several payments,
+     «Non riesco a leggere l'entrata collegata dal Cashflow.» with «Riprova».
+
+   **After Codex's review of `f62b04ee` (2027-01-02).**
+   - Every action carries the versions on screen, those of the payments it frees included.
+   - A link moved or undone after the copy keeps its old income out of the interest until the next copy
+     (`releasedMatchId`), and the page, the PDF and the AI say that the answer waits.
+   - A closed row is D-REN76 evidence only if it moved its account: pending and skipped credits are not.
+     Such an income can still be linked, so that a closed month does not count it beside its payment.
+   - Generated payouts are found and deleted in one transaction.
 
 Undo in reverse order. Stop new confirmations first. Keep compatible readers and the payment guard
 while any manual links remain, including in rollback builds. Prove a safe backward path before release.

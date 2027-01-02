@@ -44,20 +44,30 @@ export function incomeVersion(row: MatchableIncome): string {
   return JSON.stringify([row.type, row.categoryId ?? null, getItalyDateIso(toDate(row.date)), currencyOf(row), row.amount, row.linkedCashAssetId || null]);
 }
 
+/** A payment as the server compares it with the stored one: an answer carries what was on screen. */
+export const seenReceipt = (receipt: MatchableReceipt) => ({ id: receipt.id, version: receiptVersion(receipt) });
+
 /** The income row a payment names: the one the app wrote, else the one the owner linked. */
 export const linkedIncomeId = (receipt: Pick<DividendReceipt, 'expenseId' | 'matchedExpenseId'>): string | undefined =>
   receipt.expenseId || receipt.matchedExpenseId || undefined;
 
-/** The payments of every named income row. Several payments can share one row the owner linked. */
-export function groupByIncome<T extends Pick<DividendReceipt, 'expenseId' | 'matchedExpenseId'>>(receipts: T[]): Map<string, T[]> {
+type NamingReceipt = Pick<DividendReceipt, 'expenseId' | 'matchedExpenseId' | 'releasedMatchId'>;
+
+/**
+ * The income rows a payment takes out of the interest when the figures are MEASURED: the one it names, and the one the
+ * running month's copy still has it linked to. Two only after a link was moved and before the next copy.
+ */
+export const measuredIncomeIds = (receipt: NamingReceipt): string[] =>
+  [...new Set([linkedIncomeId(receipt), receipt.releasedMatchId])].filter((id) => id !== undefined);
+
+function groupBy<T>(receipts: T[], idsOf: (receipt: T) => string[]): Map<string, T[]> {
   const groups = new Map<string, T[]>();
-  for (const receipt of receipts) {
-    const id = linkedIncomeId(receipt);
-    if (!id) continue;
-    groups.set(id, [...(groups.get(id) ?? []), receipt]);
-  }
+  for (const receipt of receipts) for (const id of idsOf(receipt)) groups.set(id, [...(groups.get(id) ?? []), receipt]);
   return groups;
 }
+
+/** The payments of every income row the figures leave out of the interest. Several can share one the owner linked. */
+export const groupByIncome = <T extends NamingReceipt>(receipts: T[]): Map<string, T[]> => groupBy(receipts, measuredIncomeIds);
 
 /** The net of a payment in `currency`, or null when the record does not say it. */
 export function receiptNetIn(receipt: DividendReceipt, currency: string): number | null {
@@ -133,14 +143,16 @@ export function findIncomeReviewCases<R extends MatchableReceipt, I extends Matc
   const byPayment = (a: R, b: R) => toDate(a.paymentDate).getTime() - toDate(b.paymentDate).getTime() || a.id.localeCompare(b.id);
   const cases: IncomeReviewCase<R, I>[] = [];
 
-  const groups = groupByIncome(receipts);
+  const groups = groupBy(receipts, (receipt) => [linkedIncomeId(receipt)].filter((id) => id !== undefined));
   for (const [incomeId, group] of groups) {
     // A row the app wrote follows its dividend: only a link made by hand can stop matching.
     const linked = group.filter((receipt) => !receipt.expenseId);
     if (linked.length === 0) continue;
     const income = incomeById.get(incomeId) ?? null;
     if (!income && !incomesAreComplete) continue;
-    const isIntact = income !== null && isDividendIncome(income, dividendCategoryId) && linked.length === group.length && matchDifferenceCents(linked, income) === 0;
+    // With no dividend category in the settings nothing says the row left it: only its amount can have changed.
+    const isInCategory = income !== null && isDividendIncome(income, dividendCategoryId ?? income.categoryId);
+    const isIntact = income !== null && isInCategory && linked.length === group.length && matchDifferenceCents(linked, income) === 0;
     if (!isIntact) cases.push({ kind: 'changed', incomeId, income, receipts: linked.sort(byPayment) });
   }
 

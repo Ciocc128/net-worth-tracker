@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The question on one income typed by hand: is it the credit of these payments? (doc/rendimenti-review/ren1.md § 4.3)
+ * The question on one income typed by hand: is it the credit of these payments? (doc/rendimenti-review/ren1.md § 4.4)
  *
  * It asks one case at a time, newest first, and closes after the last. Nothing is chosen in advance: amounts that agree
  * are not a proof. The answer carries the versions on screen, so the server refuses one given on documents that changed.
@@ -22,7 +22,7 @@ import type { IncomeMatchRequest } from '@/lib/server/validation';
 import { getItalyDateIso, toDate } from '@/lib/utils/dateHelpers';
 import { describeWriteError } from '@/lib/utils/dialogNarrative';
 import { formatCurrency, formatDate } from '@/lib/utils/formatters';
-import { incomeVersion, matchDifferenceCents, offeredReceipts, receiptVersion, type IncomeReviewCase, type MatchableReceipt } from '@/lib/utils/incomeMatching';
+import { incomeVersion, matchDifferenceCents, offeredReceipts, seenReceipt, type IncomeReviewCase, type MatchableReceipt } from '@/lib/utils/incomeMatching';
 import { describeDifference, describeIncomeQuestion, describeMatchEffect, describeSelection, describeUnlinkConsequence, paymentLabel, receiptGrossLabel, receiptNetLabel, receiptTypeLabel } from '@/lib/utils/incomeReviewNarrative';
 import type { Expense } from '@/types/expenses';
 
@@ -147,6 +147,7 @@ export function IncomeReviewDialog({ open, onClose, ownerId, review, receipts, i
   const linkedIds = current?.kind === 'changed' ? current.receipts.map((receipt) => receipt.id) : NO_IDS;
   const chosenIds = offered.length === 1 ? [offered[0].id] : choice && choice.incomeId === current?.incomeId ? choice.ids : linkedIds;
   const chosen = offered.filter((receipt) => chosenIds.includes(receipt.id));
+  const released = offered.filter((receipt) => linkedIds.includes(receipt.id) && !chosenIds.includes(receipt.id));
   const cents = income ? matchDifferenceCents(chosen, income) : null;
   const difference = describeDifference(cents);
 
@@ -155,9 +156,9 @@ export function IncomeReviewDialog({ open, onClose, ownerId, review, receipts, i
     setChoice({ incomeId: current.incomeId, ids: chosenIds.includes(id) ? chosenIds.filter((other) => other !== id) : [...chosenIds, id] });
   };
 
-  const reopen = async (incomeId: string, receiptIds: string[]) => {
+  const reopen = async (given: Omit<Extract<IncomeMatchRequest, { action: 'reopen' }>, 'action'>) => {
     try {
-      await send({ action: 'reopen', userId: ownerId, incomeId, receiptIds });
+      await send({ action: 'reopen', ...given });
     } catch (failure) {
       toast.error(describeWriteError(failure));
     }
@@ -168,9 +169,11 @@ export function IncomeReviewDialog({ open, onClose, ownerId, review, receipts, i
     const { incomeId } = current;
     const asked = action === 'confirm' ? chosen : offered;
     const askedIds = asked.map((receipt) => receipt.id);
+    const linked = offered.filter((receipt) => linkedIds.includes(receipt.id)).map(seenReceipt);
+    const seen = { userId: ownerId, incomeId, receipts: asked.map(seenReceipt) };
     const request: IncomeMatchRequest = action === 'unlink' || !income
-      ? { action: 'unlink', userId: ownerId, incomeId }
-      : { action, userId: ownerId, incomeId, incomeVersion: incomeVersion(income), receipts: asked.map((receipt) => ({ id: receipt.id, version: receiptVersion(receipt) })), linkedIds };
+      ? { action: 'unlink', userId: ownerId, incomeId, incomeVersion: income && incomeVersion(income), linked }
+      : { action, ...seen, incomeVersion: incomeVersion(income), linked };
     // A payment just linked is no longer a candidate of the next questions.
     const isLast = !remaining.some((c) => c.incomeId !== incomeId && (c.kind === 'changed' || action !== 'confirm' || c.receipts.some((receipt) => !askedIds.includes(receipt.id))));
     setError(null);
@@ -187,7 +190,7 @@ export function IncomeReviewDialog({ open, onClose, ownerId, review, receipts, i
     setIsSending(false);
     if (action === 'confirm') toast.success('Collegamento salvato: conta una volta sola');
     else if (action === 'unlink') toast.success('Collegamento tolto');
-    else toast.success('Segnati come incassi distinti', { action: { label: 'Annulla', onClick: () => void reopen(incomeId, askedIds) } });
+    else toast.success('Segnati come incassi distinti', { action: { label: 'Annulla', onClick: () => void reopen({ ...seen, incomeVersion: request.incomeVersion ?? '' }) } });
     if (isLast) {
       onClose();
       return;
@@ -244,9 +247,9 @@ export function IncomeReviewDialog({ open, onClose, ownerId, review, receipts, i
             <p className="mt-4 text-[13px] leading-[1.5] text-muted-foreground">
               <span className="font-medium text-foreground">{difference}{difference.endsWith('.') ? '' : '.'}</span> Se è lo stesso incasso, correggi prima l&apos;importo sbagliato.
             </p>
-          ) : isSingle && (
+          ) : chosen.length > 0 && cents === 0 && (
             <p className="mt-4 text-[13px] leading-[1.5] text-muted-foreground">
-              <span className="font-medium text-foreground">Se è lo stesso,</span> {describeMatchEffect(offered, income, now)}
+              <span className="font-medium text-foreground">{isSingle ? 'Se è lo stesso,' : 'Se confermi,'}</span> {describeMatchEffect(chosen, income, now, released)}
             </p>
           )}
         </>

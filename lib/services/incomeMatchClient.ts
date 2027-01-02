@@ -13,7 +13,7 @@ import type { Expense } from '@/types/expenses';
 /**
  * A linked income outside the category, or null when it no longer exists. The rules answer «denied» for a document that
  * is not there (`resource` is null), and an `in` on the ids fails whole for one of them: each is asked alone, and a
- * refusal means gone. The link only names rows of the same owner, whose category was just read with the same access.
+ * refusal means gone. The link only names rows of the same owner, whose registry was just read with the same access.
  */
 async function readLinkedIncome(id: string): Promise<Expense | null> {
   try {
@@ -34,13 +34,17 @@ function nullWhenDenied(error: unknown): null {
   throw error;
 }
 
+async function readCategory(ownerId: string, categoryId: string): Promise<Expense[]> {
+  const ofCategory = await getDocs(query(collection(db, 'expenses'), where('userId', '==', ownerId), where('categoryId', '==', categoryId)));
+  return ofCategory.docs.map((snap) => expenseFromData(snap.id, snap.data()));
+}
+
 /**
  * The rows of the dividend category, plus the linked ones that left it. A linked id that comes back in neither is an
- * income that no longer exists.
+ * income that no longer exists. Without a category in the settings the linked ones are read all the same.
  */
-export async function getDividendIncomes(ownerId: string, categoryId: string, linkedIds: string[]): Promise<Expense[]> {
-  const ofCategory = await getDocs(query(collection(db, 'expenses'), where('userId', '==', ownerId), where('categoryId', '==', categoryId)));
-  const rows = ofCategory.docs.map((snap) => expenseFromData(snap.id, snap.data()));
+export async function getDividendIncomes(ownerId: string, categoryId: string | undefined, linkedIds: string[]): Promise<Expense[]> {
+  const rows = categoryId ? await readCategory(ownerId, categoryId) : [];
   const found = new Set(rows.map((row) => row.id));
   const others = await Promise.all(linkedIds.filter((id) => !found.has(id)).map(readLinkedIncome));
   return [...rows, ...others.filter((row) => row !== null)];

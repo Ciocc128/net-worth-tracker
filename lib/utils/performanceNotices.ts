@@ -49,10 +49,10 @@ export function incomeNotice(reviews: IncomeReviews | undefined): IncomeReviewNo
   };
 }
 
-/** The same in one sentence, for the PDF and the email. */
+/** All of it in one paragraph, for the PDF and the email: the open questions, and the answers the figures do not show yet. */
 export function incomeNoticeSentence(reviews: IncomeReviews | undefined): string | null {
   const notice = incomeNotice(reviews);
-  return notice && `${notice.title} ${notice.detail}`;
+  return [notice && `${notice.title} ${notice.detail}`, awaitingSnapshotNotice(reviews)].filter(Boolean).join(' ') || null;
 }
 
 /** For the AI comment, which receives a count and no name, day or id. */
@@ -60,9 +60,9 @@ export function incomeCountSentence(count: number | undefined): string | null {
   return count ? `${incomeNoticeTitle(count, 'candidate')} Finché il titolare non controlla, le cifre possono non essere esatte.` : null;
 }
 
-/** A link saved after the running month was copied: the figures follow with the next copy. */
-export function awaitingSnapshotNotice(reviews: IncomeReviews | undefined): string | null {
-  return reviews?.isAwaitingSnapshot ? 'Collegamento salvato: Rendimenti si aggiorna con il prossimo snapshot.' : null;
+/** A link made, moved or undone after the running month was copied: the figures follow with the next copy. */
+export function awaitingSnapshotNotice(reviews: Pick<IncomeReviews, 'isAwaitingSnapshot'> | undefined): string | null {
+  return reviews?.isAwaitingSnapshot ? 'Risposta salvata: Rendimenti si aggiorna con il prossimo snapshot.' : null;
 }
 
 /** Why the question cannot be answered here, or null: an answer is the owner's (§ 3.3). */

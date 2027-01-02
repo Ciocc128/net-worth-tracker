@@ -276,6 +276,8 @@ export type DividendReceipt = {
   matchedExpenseId?: string;
   /** A link saved after the running month was copied: no figure reads it before the next copy. */
   savedMatchId?: string;
+  /** A link of the running month's copy undone or moved since: its income stays out of the interest until the next copy. */
+  releasedMatchId?: string;
   /** The incomes the owner said are NOT this payment (`Dividend.distinctIncomeReviews`): they silence a warning, no figure reads them. */
   distinctIncomeReviews?: Record<string, DistinctIncomeReview>;
   /** What a warning calls the payment. */

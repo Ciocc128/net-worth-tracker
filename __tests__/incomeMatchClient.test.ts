@@ -33,6 +33,12 @@ describe('getDividendIncomes', () => {
     expect(await getDividendIncomes('u', 'div', ['gone'])).toEqual([]);
   });
 
+  it('with no dividend category in the settings the linked rows are read all the same', async () => {
+    getDoc.mockImplementation(async (id: string) => (id === 'kept' ? snap('kept', row('div')) : Promise.reject(Object.assign(new Error('denied'), { code: 'permission-denied' }))));
+    expect((await getDividendIncomes('u', undefined, ['kept', 'gone'])).map((r) => r.id)).toEqual(['kept']);
+    expect(getDocs).not.toHaveBeenCalled();
+  });
+
   it('a failed read is never a deleted row', async () => {
     getDocs.mockResolvedValue({ docs: [] });
     getDoc.mockRejectedValue(Object.assign(new Error('offline'), { code: 'unavailable' }));
@@ -41,7 +47,7 @@ describe('getDividendIncomes', () => {
 });
 
 describe('sendIncomeMatch', () => {
-  const request = { action: 'unlink' as const, userId: 'u', incomeId: 'x' };
+  const request = { action: 'unlink' as const, userId: 'u', incomeId: 'x', incomeVersion: null, linked: [{ id: 'a', version: 'v' }] };
 
   it('passes on the sentence the server wrote for the reader, and never its error', async () => {
     authenticatedFetch.mockResolvedValue({ ok: false, json: async () => ({ userMessage: 'I dati sono cambiati.' }) });

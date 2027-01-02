@@ -121,7 +121,7 @@ export const ROUTE_TABLE: RouteRow[] = [
   { route: 'dividends/[dividendId]', method: 'DELETE', kind: 'resource', request: (account) => ({ params: { dividendId: `div-${account}` } }), note: 'A4, RS5' },
   {
     route: 'dividends/income-matches', method: 'POST', kind: 'owner', memberStatus: 403, note: 'D-REN54: the owner alone answers',
-    request: (account) => ({ body: { action: 'unlink', userId: account, incomeId: 'income-1' } }),
+    request: (account) => ({ body: { action: 'unlink', userId: account, incomeId: 'income-1', incomeVersion: null, linked: [{ id: 'dividend-1', version: 'v' }] } }),
   },
   { route: 'dividends/scrape', method: 'POST', kind: 'owner', request: (account) => ({ body: { userId: account, assetId: `asset-${account}` } }), note: 'A3' },
   { route: 'dividends/stats', method: 'GET', kind: 'owner', request: query() },

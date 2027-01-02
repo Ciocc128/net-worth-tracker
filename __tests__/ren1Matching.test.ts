@@ -135,6 +135,13 @@ describe('A05 — one coupon, one income typed by hand', () => {
       expect(result.metrics.incomeReviews).toBeUndefined();
     }));
 
+    it('a link of the copy undone since leaves the figures, and says that the answer waits', () => inApril(async () => {
+      const linked = receipt('coupon', '2026-04-10', { matchedExpenseId: 'manual' });
+      const result = await run({}, april(1037, { expenses: [row], dividends: [linked] }));
+      expect(result.rate).toBeCloseTo(5.033, 3);
+      expect(result.metrics.incomeReviews).toEqual({ incomeIds: [], isAwaitingSnapshot: true });
+    }));
+
     it('«two payments» clears the warning at once and moves no figure', () => inApril(async () => {
       const coupon4 = receipt('coupon', '2026-04-10');
       const review = { receiptVersion: receiptVersion(coupon4), incomeVersion: incomeVersion(row) };
@@ -192,6 +199,25 @@ describe('K6 — paid on 31 March, credited on 2 April', () => {
     it('a link undone after the copy still holds in it', async () => {
       const result = await run(april(1037, { expenses: [manual] }, { incomeLinks: [{ dividendId: 'coupon', incomeId: 'manual' }] }), { ...coupon, matchedExpenseId: undefined });
       expect(result.gain).toBe(50);
+      expect(result.metrics.incomeReviews).toEqual({ incomeIds: [], isAwaitingSnapshot: true });
+    });
+
+    it('a link moved after the copy keeps its old income out of the interest, and the new one in, until the next', async () => {
+      const capture = april(1037, { expenses: [manual, income('second', '2026-04-03', 37)] }, { incomeLinks: [{ dividendId: 'coupon', incomeId: 'manual' }] });
+      // March 50, April the second income's 37 of interest: 87, before and after the move. 124 if the old link were lost.
+      expect((await run(capture)).gain).toBe(87);
+      const moved = await run(capture, { ...coupon, matchedExpenseId: 'second' });
+      expect(moved.gain).toBe(87);
+      expect(moved.metrics.incomeReviews).toEqual({ incomeIds: [], isAwaitingSnapshot: true });
+    });
+
+    it('moved to an income of a closed month: that month is read live, the running one stays as copied', async () => {
+      const closed = income('closed', '2026-03-31', 37);
+      const capture = april(1037, { expenses: [manual] }, { incomeLinks: [{ dividendId: 'coupon', incomeId: 'manual' }] });
+      const result = await measure({ snapshots: [month(2, 1000), month(3, 1000)], dividends: [{ ...coupon, matchedExpenseId: 'closed' }], expenses: [closed], capture });
+      // March 50, its income named by the coupon. April 0, its income still named in the copy.
+      expect(result.gain).toBe(50);
+      expect(result.metrics.incomeReviews).toEqual({ incomeIds: [], isAwaitingSnapshot: true });
     });
   });
 });
@@ -272,6 +298,9 @@ describe('the rule that proposes a pair', () => {
     expect(ids([income('manual', '2026-03-31', 40)], [linked])).toEqual(['changed:manual']);
     expect(ids([], [linked])).toEqual(['changed:manual']);
     expect(ids([income('manual', '2026-03-31', 37)], [linked, receipt('other', '2026-03-31', { expenseId: 'manual' })])).toEqual(['changed:manual']);
+    // No dividend category in the settings: an income that did not change did not leave it.
+    const without = (amount: number) => findIncomeReviewCases({ receipts: [linked], incomes: [income('manual', '2026-03-31', amount)], dividendCategoryId: undefined }).length;
+    expect([without(37), without(40)]).toEqual([0, 1]);
     // A window of rows does not hold the income: nothing can be said.
     expect(findIncomeReviewCases({ receipts: [linked], incomes: [], dividendCategoryId: DIV })).toEqual([]);
   });
@@ -291,6 +320,7 @@ it('the cache key changes with a link, an answer and a waiting payment', () => {
     key([coupon]),
     key([{ ...coupon, matchedExpenseId: 'manual' }]),
     key([{ ...coupon, savedMatchId: 'manual' }]),
+    key([{ ...coupon, releasedMatchId: 'manual' }]),
     key([{ ...coupon, distinctIncomeReviews: { manual: { receiptVersion: 'r', incomeVersion: 'i' } } }]),
     key([], [coupon]),
   ];

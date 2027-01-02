@@ -137,6 +137,7 @@ export function AIAnalysisDialog({
         body: JSON.stringify({ userId, timePeriod, metrics: {
           ...metrics, cashFlows: undefined, unverifiedFx: undefined, incomeReviews: undefined, externalCapital,
           incomeReviewCount: metrics.incomeReviews?.incomeIds.length,
+          isIncomeAwaitingSnapshot: metrics.incomeReviews?.isAwaitingSnapshot,
           investmentGain: metrics.endNetWorth - metrics.startNetWorth - externalCapital,
         } }),
         signal: request.signal,

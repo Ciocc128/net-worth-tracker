@@ -22,10 +22,13 @@ export function resolveIncomeReviews(expenses: Expense[], context: ReturnFlowCon
   const waitingIds = new Set(waiting.map((receipt) => receipt.id));
   const all = [...counted.filter((receipt) => !waitingIds.has(receipt.id)), ...waiting];
   // Answered already: the copy does not know it yet, and asking again would be noise.
-  const answered = all.filter((receipt) => receipt.savedMatchId);
-  const answeredIncomes = new Set(answered.map((receipt) => receipt.savedMatchId));
+  const incomesAnswered = (receipt: MatchableReceipt) => [receipt.savedMatchId, receipt.releasedMatchId].filter((id) => id !== undefined);
+  const answered = all.filter((receipt) => incomesAnswered(receipt).length > 0);
+  const answeredIncomes = new Set(answered.flatMap(incomesAnswered));
+  // A payment moved to an income of a closed month: that link is read live, and can stop matching like any other.
+  const isReadLive = (receipt: MatchableReceipt) => !!receipt.matchedExpenseId && receipt.matchedExpenseId !== receipt.releasedMatchId;
   const cases = findIncomeReviewCases({
-    receipts: all.filter((receipt) => !receipt.savedMatchId),
+    receipts: all.filter((receipt) => incomesAnswered(receipt).length === 0 || isReadLive(receipt)),
     incomes: expenses.filter((row) => !answeredIncomes.has(row.id)),
     dividendCategoryId,
   });
@@ -40,7 +43,9 @@ export function resolveIncomeReviews(expenses: Expense[], context: ReturnFlowCon
       (item.income !== null && inWindow(monthKeyOf(item.income.date)) && (isInside(item.income) || item.kind === 'changed')) ||
       item.receipts.some((receipt) => (item.kind === 'changed' || waitingIds.has(receipt.id)) && inWindow(monthKeyOf(receipt.paymentDate)) && payerInsideBase(context, receipt));
     const open = cases.filter(touches);
-    const isAwaitingSnapshot = answered.some((receipt) => inWindow(incomeMonths.get(receipt.savedMatchId!)) || (waitingIds.has(receipt.id) && inWindow(monthKeyOf(receipt.paymentDate))));
+    // The payment's own month changes too when the payment is of the copy: it may start, or stop, to count.
+    const isCopied = (receipt: MatchableReceipt) => waitingIds.has(receipt.id) || (!!receipt.matchedExpenseId && receipt.matchedExpenseId === receipt.releasedMatchId);
+    const isAwaitingSnapshot = answered.some((receipt) => incomesAnswered(receipt).some((id) => inWindow(incomeMonths.get(id))) || (isCopied(receipt) && inWindow(monthKeyOf(receipt.paymentDate))));
     if (open.length === 0 && !isAwaitingSnapshot) return undefined;
 
     const payment = open[0]?.receipts[0];
