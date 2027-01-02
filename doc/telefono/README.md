@@ -107,4 +107,8 @@ pensate per quei quattro usi.
 - **Tablet**: deciso con D-MA5. Resta da misurare il peso all'apertura su un tablet vero. Prova del 2027-01-02 con la
   versione desktop forzata: a 1180 × 820 regge (da ingrandire i comandi: in Patrimonio 37 su 40 sotto 44 px); a 820 × 1180
   no (nomi spariti nei riquadri stretti, tabella Strumenti tagliata, menu sovrapposto).
-- **Direzione**: al proprietario piacciono Revolut e lo stile Apple. Prima degli stili sceglie tra schermate di app simili.
+- **Direzione**: dai voti del proprietario sulle ispirazioni (2027-01-02). Da tenere: una cifra grande con il suo grafico
+  (Revolut, Scalable), riquadri calmi con mini grafico e una frase che lo spiega (Apple Salute, Fitness), anelli e archi
+  (Parqet, Robinhood, Finary), importo con tastierino (N26), «+» sempre visibile (Promemoria), una voce alla volta da
+  confermare (YNAB). Da evitare: tabelle di budget fitte, schede di un titolo piene di cifre, moduli lunghi.
+  Tre stili da provare su Patrimonio e Spese: A «Fascia», B «Riquadri», C «Arco». Da scegliere.
