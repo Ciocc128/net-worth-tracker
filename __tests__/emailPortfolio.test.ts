@@ -272,6 +272,13 @@ describe('resolveEmailPeriodReturn', () => {
     expect(result?.baseLabel).toBe('Base: portafoglio gestito.');
   });
 
+  it('carries the warning of a payment that may count twice', () => {
+    const incomeReviews = { incomeIds: ['x'], first: { kind: 'candidate' as const, name: 'BTP Ghiandaia', dividendType: 'coupon' as const, day: '2026-06-10' } };
+    const result = resolveEmailPeriodReturn({ timeWeightedReturn: 12.68, numberOfMonths: 1, incomeReviews, hasInsufficientData: false }, 'x');
+    expect(result?.incomeReview).toMatch(/^Un incasso può essere contato due volte\. Cedola di BTP Ghiandaia del 10 giugno/);
+    expect(resolveEmailPeriodReturn({ timeWeightedReturn: 12.68, numberOfMonths: 1, hasInsufficientData: false }, 'x')).not.toHaveProperty('incomeReview');
+  });
+
   it('is null when the window cannot be measured', () => {
     expect(resolveEmailPeriodReturn({ timeWeightedReturn: null, numberOfMonths: 0, hasInsufficientData: true }, 'x')).toBeNull();
     expect(resolveEmailPeriodReturn({ timeWeightedReturn: null, numberOfMonths: 1, hasInsufficientData: false }, 'x')).toBeNull();

@@ -6,7 +6,7 @@
  */
 'use client';
 
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { formatCurrency, formatDate } from '@/lib/utils/formatters';
@@ -25,6 +25,8 @@ interface DividendRecordDetailsDialogProps {
   onEdit: (dividend: Dividend) => void;
   /** Provisional inflation-linked coupons: opens the FOI-rate dialog from here. */
   onSetInflationRate?: (dividend: Dividend) => void;
+  /** «Accredito»: the income the owner linked to this payment, when there is one. */
+  credit?: ReactNode;
   triggerOrigin?: string;
   /** The row's button that opened the record, so the focus goes back to it on close. */
   returnFocusTo?: RefObject<HTMLElement | null>;
@@ -36,6 +38,7 @@ export function DividendRecordDetailsDialog({
   onOpenChange,
   onEdit,
   onSetInflationRate,
+  credit,
   triggerOrigin,
   returnFocusTo,
 }: DividendRecordDetailsDialogProps) {
@@ -86,6 +89,7 @@ export function DividendRecordDetailsDialog({
         {/* Two `bg-muted` blocks, never bordered cards inside a modal (doc/guide/dialog.md); the
             labels inside are the tile's sub-eyebrow, the figures the mono face. The withholding
             is muted like the table's: a tax is not a loss. */}
+        {credit}
         <div className="grid gap-4 desktop:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
           <div className="space-y-4 rounded-lg bg-muted p-4">
             <div className="space-y-1.5">

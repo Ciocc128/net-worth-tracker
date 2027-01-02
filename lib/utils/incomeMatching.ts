@@ -160,3 +160,20 @@ export function findIncomeReviewCases<R extends MatchableReceipt, I extends Matc
   const dayOf = (c: IncomeReviewCase<R, I>) => toDate(c.income?.date ?? c.receipts[0].paymentDate).getTime();
   return cases.sort((a, b) => dayOf(b) - dayOf(a) || a.incomeId.localeCompare(b.incomeId));
 }
+
+/**
+ * The payments a question is asked about, and whether «the same» and «two payments» can be answered at all. A changed
+ * link offers the open payments of its months too: the corrected income may cover another one. An income that is gone,
+ * left the category or was written by the app for a payment can only be released (the server refuses anything else).
+ */
+export function offeredReceipts<R extends MatchableReceipt>(
+  question: IncomeReviewCase<R, MatchableIncome>, registry: R[], dividendCategoryId: string | undefined, until: string,
+): { receipts: R[]; canMatch: boolean } {
+  const { income, receipts: linked } = question;
+  if (question.kind === 'candidate') return { receipts: linked, canMatch: true };
+  const canMatch = income !== null && isOpenIncome(income, dividendCategoryId, until) && !registry.some((receipt) => receipt.expenseId === question.incomeId);
+  if (!canMatch) return { receipts: linked, canMatch };
+  const open = registry.filter((receipt) =>
+    !linkedIncomeId(receipt) && getItalyDateIso(toDate(receipt.paymentDate)) <= until && monthsApart(receipt, income) <= 1 && !isReviewedDistinct(receipt, income));
+  return { receipts: [...linked, ...open], canMatch };
+}

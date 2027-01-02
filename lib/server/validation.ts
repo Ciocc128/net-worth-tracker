@@ -254,6 +254,8 @@ export const performanceAnalysisRequestSchema = z.object({
     externalCapital: finiteNumber.optional(),
     investmentGain: finiteNumber.optional(),
     estimatedMonths: z.number().int().nonnegative().optional(),
+    /** How many incomes may count twice: never which ones. */
+    incomeReviewCount: z.number().int().nonnegative().optional(),
     numberOfMonths: finiteNumber,
     measuredFlowMonths: finiteNumber,
     startDate: isoDateSchema,

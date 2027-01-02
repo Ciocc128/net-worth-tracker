@@ -544,6 +544,7 @@ function formatPeriodReturnForPrompt(emailData: MonthlyEmailData): string[] {
   return [
     '--- RENDIMENTO DEL PERIODO (TWR, come la pagina Rendimenti) ---',
     `${signedPct(periodReturn.value)} ${periodReturn.label}. ${periodReturn.baseLabel}`,
+    ...(periodReturn.incomeReview ? [periodReturn.incomeReview] : []),
     ...(periodReturn.estimate ? [periodReturn.estimate] : []),
     'Il TWR neutralizza versamenti e prelievi: misura quanto ha reso il capitale, non quanto è cresciuto il patrimonio.',
     '',
@@ -2142,6 +2143,7 @@ export function generateEmailHtml(data: MonthlyEmailData, comparisonData?: Perio
           { text: `${drivers ? ' ' : ''}Rendimento del portafoglio ${data.periodReturn.label}: ` },
           { text: signedPct(data.periodReturn.value), mono: true, sign: data.periodReturn.value >= 0 ? ('positive' as const) : ('negative' as const) },
           { text: ` (TWR). ${data.periodReturn.baseLabel}` },
+          ...(data.periodReturn.incomeReview ? [{ text: ` ${data.periodReturn.incomeReview}` }] : []),
           ...(data.periodReturn.estimate ? [{ text: ` ${data.periodReturn.estimate}` }] : []),
         ]
       : []),

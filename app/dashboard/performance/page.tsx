@@ -142,9 +142,12 @@ import { useAssetLedgerMeta } from '@/lib/hooks/useAssetTransactions';
 import { computeInvestedCapital, aggregateRealizedByYear } from '@/lib/utils/assetTransactionUtils';
 import { italyMonthEnd, monthIndex } from '@/lib/utils/expenseTotals';
 import { getItalyMonthYear } from '@/lib/utils/dateHelpers';
-import { estimateNotice, fxNotice } from '@/lib/utils/performanceNotices';
+import { awaitingSnapshotNotice, describeAnswerBlock, estimateNotice, fxNotice, incomeNotice } from '@/lib/utils/performanceNotices';
 import { payerInsideBase } from '@/lib/utils/returnFlows';
 import { MONTH_NAMES_SHORT } from '@/lib/utils/period';
+import { IncomeReviewNotice } from '@/components/dividends/IncomeReviewNotice';
+import { LazyPerformanceIncomeReview } from '@/components/dividends/lazyIncomeReview';
+import { windowLoadFallback } from '@/components/dialogs/WindowLoadNotice';
 import { CustomDateRangeDialog } from '@/components/performance/CustomDateRangeDialog';
 import type { AIAnalysisDialogProps } from '@/components/performance/AIAnalysisDialog';
 import { usePerformanceAiAvailable } from '@/components/performance/PerformanceAiAvailability';
@@ -293,7 +296,7 @@ function HeaderActions({
 
 export default function PerformancePage() {
   const { user } = useAuth();
-  const { ownerId } = useActiveAccount();
+  const { ownerId, isSharedView } = useActiveAccount();
   const isDemo = useDemoMode();
   const aiAvailable = usePerformanceAiAvailable();
   const [isPendingPeriodChange, startPeriodTransition] = useTransition();
@@ -334,6 +337,10 @@ export default function PerformancePage() {
   // controlled Radix dialog with no Trigger restores focus to nothing, i.e. to `body`.
   const customOpenerRef = useRef<HTMLElement | null>(null);
   const aiOpenerRef = useRef<HTMLElement | null>(null);
+  // The question on a payment that may count twice: the incomes as the warning named them, and when it was opened.
+  const [incomeVisit, setIncomeVisit] = useState<{ key: number; incomeIds: string[]; now: Date; origin: string } | null>(null);
+  const [showIncomeReview, setShowIncomeReview] = useState(false);
+  const incomeOpenerRef = useRef<HTMLElement | null>(null);
   // Set by the click, taken once by the dialog: a dialog mounted again is not a new request.
   const aiAskedRef = useRef(false);
 
@@ -834,11 +841,21 @@ export default function PerformancePage() {
   // does not match Storico, and the answer is that they measure different capitals. The verdict's
   // `scope` (The Binding-Clause Rule): after the strip on a phone, under the paragraph at 1440, never behind a
   // tap — without it «+2,1%» reads as the return of the whole net worth.
+  const incomeWarning = incomeNotice(metrics.incomeReviews);
+  const incomeReviewIds = metrics.incomeReviews?.incomeIds ?? [];
+  const handleIncomeReview = (opener: HTMLElement) => {
+    incomeOpenerRef.current = opener;
+    setIncomeVisit((visit) => ({ key: (visit?.key ?? 0) + 1, incomeIds: incomeReviewIds, now: new Date(), origin: resolveCenteredModalOrigin(opener.getBoundingClientRect()) }));
+    setShowIncomeReview(true);
+  };
+  const awaitingLink = awaitingSnapshotNotice(metrics.incomeReviews);
   const notices = [estimateNotice(metrics.estimatedMonths, metrics.numberOfMonths), fxNotice(metrics.unverifiedFx)];
   const compact = notices.some(Boolean);
   const scope = (
     <div className={cn('space-y-2', compact && 'max-tablet:space-y-1 max-tablet:[&>p]:leading-4')}>
+      {incomeWarning && <div className="max-w-[920px]"><IncomeReviewNotice compact notice={incomeWarning} onReview={handleIncomeReview} /></div>}
       {withheldLine}
+      {awaitingLink && <p className="max-w-[920px] text-[12px] leading-[1.5] text-muted-foreground">{awaitingLink}</p>}
       {notices.map(text => {
         if (!text) return null;
         const split = text.lastIndexOf(':') + 1;
@@ -1096,6 +1113,21 @@ export default function PerformancePage() {
         triggerOrigin={customDialogOrigin}
         returnFocusTo={customOpenerRef}
       />
+
+      {ownerId && incomeVisit && (
+        <LazyPerformanceIncomeReview
+          fallback={showIncomeReview ? windowLoadFallback : null}
+          key={incomeVisit.key}
+          open={showIncomeReview}
+          onClose={() => setShowIncomeReview(false)}
+          ownerId={ownerId}
+          incomeIds={incomeVisit.incomeIds}
+          blockedReason={describeAnswerBlock({ isDemo, isOwner: !isSharedView })}
+          now={incomeVisit.now}
+          triggerOrigin={incomeVisit.origin}
+          returnFocusTo={incomeOpenerRef}
+        />
+      )}
 
       {user && ownerId && (
         <AIAnalysisDialog

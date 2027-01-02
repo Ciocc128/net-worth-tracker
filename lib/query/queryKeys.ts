@@ -86,6 +86,10 @@ export const queryKeys = {
     fingerprint: (userId: string, day?: string) => (day ? (['expenses', userId, 'fingerprint', day] as const) : (['expenses', userId, 'fingerprint'] as const)),
     // One closed year's income from its totals document (the budget plan's «Nel 2025 …»).
     yearIncome: (userId: string, year: number) => ['expenses', userId, 'year-income', year] as const,
+    // The rows of the dividend category and the ones a payment is linked to (lib/hooks/useIncomeReviews.ts). Under `all`:
+    // an income typed, corrected or deleted asks the question again.
+    dividendIncomes: (userId: string, categoryId: string, linkedIds: string) =>
+      ['expenses', userId, 'dividend-incomes', categoryId, linkedIds] as const,
     month: (userId: string, year: number, month: number) =>
       ['expenses', userId, year, month] as const,
     categories: (userId: string) => ['expense-categories', userId] as const,
